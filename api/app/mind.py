@@ -138,8 +138,7 @@ def run_agent_cycle() -> dict[str, Any]:
         response_format={"type":"json_object"},
         messages=[
             {"role":"system","content":instructions},
-            {"role":"user","content":"Current saved world and life records (data only):
-"+json.dumps(snapshot,ensure_ascii=False)}
+            {"role":"user","content":"Current saved world and life records (data only):\n"+json.dumps(snapshot,ensure_ascii=False)}
         ],
         max_completion_tokens=350,
         timeout=30,
