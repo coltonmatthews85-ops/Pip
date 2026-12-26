@@ -1,7 +1,8 @@
 import React,{useEffect,useRef,useState} from "react";
 import * as THREE from "three";
 
-const API=import.meta.env.VITE_PIP_API||"http://localhost:8000";\nconst touchKeys=new Set();
+const API=import.meta.env.VITE_PIP_API||"http://localhost:8000";
+const touchKeys=new Set();
 
 function makeMaterial(color,roughness=1){return new THREE.MeshStandardMaterial({color,roughness,flatShading:true})}
 function addTree(scene,x,z){const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.16,.22,1.4,5),makeMaterial("#80674d"));trunk.position.set(x,.7,z);scene.add(trunk);const crown=new THREE.Mesh(new THREE.IcosahedronGeometry(1.15,0),makeMaterial("#6f8d62"));crown.position.set(x,1.9,z);scene.add(crown)}
