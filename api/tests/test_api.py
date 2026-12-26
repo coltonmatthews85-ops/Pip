@@ -1,7 +1,6 @@
 from pathlib import Path
 import sys
 
-# Make the API package importable when pytest runs from the repository root or api/.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from fastapi.testclient import TestClient
@@ -9,10 +8,15 @@ from app.main import app
 
 client = TestClient(app)
 
-def test_health():
+def test_health_is_public():
     response = client.get("/health")
     assert response.status_code == 200
     assert response.json()["service"] == "pip-api"
+
+def test_auth_status_is_public_for_local_setup():
+    response = client.get("/auth/status")
+    assert response.status_code == 200
+    assert "required" in response.json()
 
 def test_profile_has_persistent_fields():
     response = client.get("/profile")
@@ -20,7 +24,23 @@ def test_profile_has_persistent_fields():
     assert "coins" in response.json()
     assert "interests" in response.json()
 
-def test_world_has_starter_objects():
+def test_world_has_starter_objects_and_position():
     response = client.get("/world")
     assert response.status_code == 200
     assert len(response.json()["objects"]) >= 3
+    assert "position" in response.json()
+
+def test_integrations_are_explicitly_unconnected():
+    response = client.get("/integrations")
+    assert response.status_code == 200
+    assert all(item["status"] != "connected" for item in response.json())
+
+def test_wallet_is_virtual_only():
+    response = client.get("/wallet")
+    assert response.status_code == 200
+    assert response.json()["is_real_money"] is False
+
+def test_agent_status_exposes_disabled_default():
+    response = client.get("/mind/agent/status")
+    assert response.status_code == 200
+    assert response.json()["external_tools_enabled"] is False
