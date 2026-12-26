@@ -27,7 +27,7 @@ ALLOWED_ORIGINS = [x.strip() for x in os.getenv("PIP_ALLOWED_ORIGINS", "http://l
 serializer = URLSafeTimedSerializer(SESSION_SECRET, salt="pip-dashboard-session")
 login_attempts = defaultdict(deque)
 
-if ENV == "production" and (not ADMIN_PASSWORD or len(ADMIN_PASSWORD) < 14 or SESSION_SECRET == "local-development-only-change-me" or len(SESSION_SECRET) < 32):
+if ENV == "production" and (not ADMIN_PASSWORD or len(ADMIN_PASSWORD) < 14 or "replace" in ADMIN_PASSWORD.lower() or "change" in ADMIN_PASSWORD.lower() or SESSION_SECRET == "local-development-only-change-me" or len(SESSION_SECRET) < 32 or "replace" in SESSION_SECRET.lower() or "change" in SESSION_SECRET.lower()):
     raise RuntimeError("Production requires PIP_ADMIN_PASSWORD (14+ characters) and a unique PIP_SESSION_SECRET (32+ characters).")
 
 app = FastAPI(title="Pip API", version="0.3.0")
