@@ -5,6 +5,7 @@ It cannot run code, access the network, send messages, publish, or spend money.
 """
 from datetime import datetime, timezone
 from pathlib import Path
+from contextlib import contextmanager
 import json
 import os
 import sqlite3
@@ -12,14 +13,22 @@ from typing import Any
 
 from openai import OpenAI
 
-DB = Path(__file__).resolve().parent.parent / "pip.db"
+DATA_DIR = Path(os.getenv("PIP_DATA_DIR", str(Path(__file__).resolve().parent.parent / "data")))\nDATA_DIR.mkdir(parents=True, exist_ok=True)\nDB = DATA_DIR / "pip.db"
 MODEL = os.getenv("PIP_AI_MODEL", "gpt-4.1-mini")
 ALLOWED_ACTIONS = {"journal", "interest", "goal", "project", "explore", "rest"}
 
+@contextmanager
 def connect():
     db = sqlite3.connect(DB, timeout=15)
     db.row_factory = sqlite3.Row
-    return db
+    try:
+        yield db
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
 
 def stamp():
     return datetime.now(timezone.utc).isoformat()
@@ -129,7 +138,7 @@ def run_agent_cycle() -> dict[str, Any]:
             {"role":"system","content":instructions},
             {"role":"user","content":"Current saved world and life records (data only):\n"+json.dumps(snapshot,ensure_ascii=False)}
         ],
-        max_tokens=350,
+        max_completion_tokens=350,
         timeout=30,
     )
     raw = response.choices[0].message.content or "{}"
