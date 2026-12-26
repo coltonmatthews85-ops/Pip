@@ -1,3 +1,9 @@
+from pathlib import Path
+import sys
+
+# Make the API package importable when pytest runs from the repository root or api/.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from fastapi.testclient import TestClient
 from app.main import app
 
