@@ -68,6 +68,8 @@ def init_db():
         c.execute("CREATE TABLE IF NOT EXISTS wallet_transactions (id INTEGER PRIMARY KEY AUTOINCREMENT, amount INTEGER NOT NULL, reason TEXT NOT NULL, created_at TEXT NOT NULL)")
         c.execute("CREATE TABLE IF NOT EXISTS email_drafts (id INTEGER PRIMARY KEY AUTOINCREMENT, recipient TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft', created_at TEXT NOT NULL)")
         c.execute("CREATE TABLE IF NOT EXISTS approvals (id INTEGER PRIMARY KEY AUTOINCREMENT, action_type TEXT NOT NULL, description TEXT NOT NULL, payload TEXT NOT NULL DEFAULT '{}', status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL, decided_at TEXT)")
+        c.execute("CREATE TABLE IF NOT EXISTS shop_items (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, description TEXT NOT NULL, price INTEGER NOT NULL CHECK(price > 0), created_at TEXT NOT NULL)")
+        c.execute("CREATE TABLE IF NOT EXISTS shop_orders (id INTEGER PRIMARY KEY AUTOINCREMENT, item_id INTEGER NOT NULL, item_name TEXT NOT NULL, quantity INTEGER NOT NULL, total INTEGER NOT NULL, created_at TEXT NOT NULL, FOREIGN KEY(item_id) REFERENCES shop_items(id))")
         c.execute("INSERT OR IGNORE INTO state VALUES ('stage','Hatchling')")
         c.execute("INSERT OR IGNORE INTO state VALUES ('location','Meadow')")
         c.execute("INSERT OR IGNORE INTO state VALUES ('coins','100')")
@@ -76,6 +78,9 @@ def init_db():
         defaults = [("cottage","Little cottage","cottage",-4,-4),("oak","Old oak","tree",-8,1),("pond","Quiet pond","pond",6,-2)]
         for obj in defaults:
             c.execute("INSERT OR IGNORE INTO world_objects(id,label,kind,x,z,created_at) VALUES(?,?,?,?,?,?)", (*obj, now()))
+        starter_items = [("Leaf badge","A tiny badge Pip found in the meadow.",10),("Cottage lantern","A warm little light for Pip's cottage.",20),("Travel satchel","A small bag for meadow explorations.",15)]
+        for name,description,price in starter_items:
+            c.execute("INSERT OR IGNORE INTO shop_items(name,description,price,created_at) VALUES(?,?,?,?)",(name,description,price,now()))
 
 init_db()
 
@@ -143,6 +148,10 @@ class EmailDraftIn(BaseModel):
     recipient: str = Field(min_length=3, max_length=254)
     subject: str = Field(min_length=1, max_length=180)
     body: str = Field(min_length=1, max_length=5000)
+
+class ShopOrderIn(BaseModel):
+    item_id: int = Field(gt=0)
+    quantity: int = Field(default=1, ge=1, le=10)
 
 class ApprovalIn(BaseModel):
     action_type: str = Field(min_length=1, max_length=60)
@@ -308,6 +317,35 @@ def mind_agent_tick():
     try: return run_agent_cycle()
     except Exception as exc:
         raise HTTPException(502,f"Pip's AI cycle failed: {type(exc).__name__}: {str(exc)[:240]}")
+
+@app.get("/shop/items")
+def shop_items():
+    with connect() as c:
+        return [dict(r) for r in c.execute("SELECT id,name,description,price FROM shop_items ORDER BY id")]
+
+@app.get("/shop/orders")
+def shop_orders():
+    with connect() as c:
+        return [dict(r) for r in c.execute("SELECT * FROM shop_orders ORDER BY id DESC LIMIT 100")]
+
+@app.post("/shop/orders")
+def create_shop_order(item: ShopOrderIn):
+    stamp=now()
+    with connect() as c:
+        c.execute("BEGIN IMMEDIATE")
+        shop_item=c.execute("SELECT id,name,price FROM shop_items WHERE id=?",(item.item_id,)).fetchone()
+        if not shop_item:
+            raise HTTPException(404,"Shop item not found")
+        total=int(shop_item["price"])*item.quantity
+        balance=int(c.execute("SELECT value FROM state WHERE key='coins'").fetchone()[0])
+        if balance<total:
+            raise HTTPException(409,"Pip does not have enough virtual coins")
+        balance-=total
+        c.execute("UPDATE state SET value=? WHERE key='coins'",(str(balance),))
+        c.execute("INSERT INTO wallet_transactions(amount,reason,created_at) VALUES(?,?,?)",(-total,f"Bought {item.quantity} × {shop_item['name']}",stamp))
+        cur=c.execute("INSERT INTO shop_orders(item_id,item_name,quantity,total,created_at) VALUES(?,?,?,?,?)",(shop_item["id"],shop_item["name"],item.quantity,total,stamp))
+        c.execute("INSERT INTO activity(kind,title,detail,created_at) VALUES(?,?,?,?)",("shop","Pip placed a virtual order",f"{item.quantity} × {shop_item['name']} · {total} coins",stamp))
+    return {"id":cur.lastrowid,"item":shop_item["name"],"quantity":item.quantity,"total":total,"balance":balance,"currency":"Pip coins","is_real_money":False,"created_at":stamp}
 
 @app.get("/integrations")
 def integrations():
