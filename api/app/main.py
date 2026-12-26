@@ -4,6 +4,7 @@ import hmac
 import os
 import sqlite3
 import time
+from contextlib import contextmanager
 from collections import defaultdict, deque
 
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -38,11 +39,19 @@ app.add_middleware(
 def now():
     return datetime.now(timezone.utc).isoformat()
 
+@contextmanager
 def connect():
     c = sqlite3.connect(DB, timeout=15)
     c.row_factory = sqlite3.Row
     c.execute("PRAGMA foreign_keys=ON")
-    return c
+    try:
+        yield c
+        c.commit()
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
 
 def init_db():
     with connect() as c:
