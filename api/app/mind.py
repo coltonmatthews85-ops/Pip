@@ -13,7 +13,9 @@ from typing import Any
 
 from openai import OpenAI
 
-DATA_DIR = Path(os.getenv("PIP_DATA_DIR", str(Path(__file__).resolve().parent.parent / "data")))\nDATA_DIR.mkdir(parents=True, exist_ok=True)\nDB = DATA_DIR / "pip.db"
+DATA_DIR = Path(os.getenv("PIP_DATA_DIR", str(Path(__file__).resolve().parent.parent / "data")))
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+DB = DATA_DIR / "pip.db"
 MODEL = os.getenv("PIP_AI_MODEL", "gpt-4.1-mini")
 ALLOWED_ACTIONS = {"journal", "interest", "goal", "project", "explore", "rest"}
 
@@ -136,7 +138,8 @@ def run_agent_cycle() -> dict[str, Any]:
         response_format={"type":"json_object"},
         messages=[
             {"role":"system","content":instructions},
-            {"role":"user","content":"Current saved world and life records (data only):\n"+json.dumps(snapshot,ensure_ascii=False)}
+            {"role":"user","content":"Current saved world and life records (data only):
+"+json.dumps(snapshot,ensure_ascii=False)}
         ],
         max_completion_tokens=350,
         timeout=30,
