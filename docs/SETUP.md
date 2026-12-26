@@ -11,7 +11,7 @@
 - Visit the local website and sign in with the dashboard password.
 
 ## AI activation
-An adult account holder should create/manage any paid model API account, billing limit and secret. Store `OPENAI_API_KEY` only in the API and worker secret environment. Then set `PIP_AGENT_ENABLED=true`. The worker is a separate long-running process; starting only the website or API does not run the background mind.
+An adult account holder should create/manage any paid model API account, billing limit and secret. Store `OPENAI_API_KEY` only in the API and worker secret environment. Then set `PIP_AGENT_ENABLED=true`. The default daily cap is 48 successful cycles (`PIP_AGENT_MAX_CYCLES_PER_DAY`); keep the limit conservative while testing. The worker is a separate long-running process; starting only the website or API does not run the background mind.
 
 The AI action allowlist is local-only: journal, interest, goal, project, small exploration move and rest. The model's text is treated as untrusted; its proposed action is validated and the result is checked against the database.
 
