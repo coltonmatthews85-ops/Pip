@@ -67,3 +67,6 @@ export default function World(){
  },[]);
  const hold=(direction,on)=>e=>{e.preventDefault();const event=new CustomEvent("pip-control",{detail:{direction,on}});window.dispatchEvent(event)};
  useEffect(()=>{const handler=e=>{if(e.detail.on)touchKeys.add(e.detail.direction);else touchKeys.delete(e.detail.direction)};window.addEventListener("pip-control",handler);return()=>window.removeEventListener("pip-control",handler)},[]);
+
+ return <div className="world"><div className="world-label">🌿 {worldName} <span>WASD / arrows to move · drag to look · scroll to zoom</span></div><div className="canvas" ref={ref}/><div className="world-note"><b>Pip is here</b><small>{worldStatus} · Explore his meadow.</small></div><div className="world-pad" aria-label="Touch movement controls"><button onPointerDown={hold("up",true)} onPointerUp={hold("up",false)} onPointerLeave={hold("up",false)}>↑</button><div><button onPointerDown={hold("left",true)} onPointerUp={hold("left",false)} onPointerLeave={hold("left",false)}>←</button><button onPointerDown={hold("down",true)} onPointerUp={hold("down",false)} onPointerLeave={hold("down",false)}>↓</button><button onPointerDown={hold("right",true)} onPointerUp={hold("right",false)} onPointerLeave={hold("right",false)}>→</button></div></div></div>;
+}
