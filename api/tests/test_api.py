@@ -44,3 +44,14 @@ def test_agent_status_exposes_disabled_default():
     response = client.get("/mind/agent/status")
     assert response.status_code == 200
     assert response.json()["external_tools_enabled"] is False
+
+def test_virtual_shop_is_available():
+    response = client.get("/shop/items")
+    assert response.status_code == 200
+    assert len(response.json()) >= 3
+    assert all(item["price"] > 0 for item in response.json())
+
+def test_order_history_is_available():
+    response = client.get("/shop/orders")
+    assert response.status_code == 200
+    assert isinstance(response.json(), list)
