@@ -26,3 +26,12 @@ jobs:
         working-directory: web
       - run: npm run build
         working-directory: web
+
+  containers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build API image
+        run: docker build -t pip-api ./api
+      - name: Build website image
+        run: docker build -t pip-web ./web
