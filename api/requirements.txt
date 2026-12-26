@@ -5,3 +5,4 @@ httpx>=0.27,<1
 openai>=1.60,<3
 pytest>=8,<9
 itsdangerous>=2.2,<3
+python-dotenv>=1,<2
