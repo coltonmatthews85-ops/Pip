@@ -1,26 +1,45 @@
 from datetime import datetime, timezone
 from pathlib import Path
-import json
-import random
+import hmac
+import os
 import sqlite3
-from fastapi import FastAPI, HTTPException
+import time
+from collections import defaultdict, deque
+
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
-DB = Path(__file__).resolve().parent.parent / "pip.db"
-app = FastAPI(title="Pip API", version="0.2.0")
+DATA_DIR = Path(os.getenv("PIP_DATA_DIR", str(Path(__file__).resolve().parent.parent / "data")))
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+DB = DATA_DIR / "pip.db"
+ENV = os.getenv("PIP_ENV", "development").lower()
+ADMIN_PASSWORD = os.getenv("PIP_ADMIN_PASSWORD", "")
+SESSION_SECRET = os.getenv("PIP_SESSION_SECRET", "local-development-only-change-me")
+COOKIE_NAME = "pip_session"
+SESSION_MAX_AGE = 12 * 60 * 60
+ALLOWED_ORIGINS = [x.strip() for x in os.getenv("PIP_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",") if x.strip()]
+serializer = URLSafeTimedSerializer(SESSION_SECRET, salt="pip-dashboard-session")
+login_attempts = defaultdict(deque)
+
+if ENV == "production" and (not ADMIN_PASSWORD or len(ADMIN_PASSWORD) < 14 or SESSION_SECRET == "local-development-only-change-me" or len(SESSION_SECRET) < 32):
+    raise RuntimeError("Production requires PIP_ADMIN_PASSWORD (14+ characters) and a unique PIP_SESSION_SECRET (32+ characters).")
+
+app = FastAPI(title="Pip API", version="0.3.0")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
-    allow_methods=["GET", "POST"],
-    allow_headers=["*"],
+    allow_origins=ALLOWED_ORIGINS,
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type"],
+    allow_credentials=True,
 )
 
 def now():
     return datetime.now(timezone.utc).isoformat()
 
 def connect():
-    c = sqlite3.connect(DB, timeout=10)
+    c = sqlite3.connect(DB, timeout=15)
     c.row_factory = sqlite3.Row
     c.execute("PRAGMA foreign_keys=ON")
     return c
@@ -35,6 +54,8 @@ def init_db():
         c.execute("CREATE TABLE IF NOT EXISTS projects (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'idea', created_at TEXT NOT NULL)")
         c.execute("CREATE TABLE IF NOT EXISTS world_objects (id TEXT PRIMARY KEY, label TEXT NOT NULL, kind TEXT NOT NULL, x REAL NOT NULL, z REAL NOT NULL, created_at TEXT NOT NULL)")
         c.execute("CREATE TABLE IF NOT EXISTS wallet_transactions (id INTEGER PRIMARY KEY AUTOINCREMENT, amount INTEGER NOT NULL, reason TEXT NOT NULL, created_at TEXT NOT NULL)")
+        c.execute("CREATE TABLE IF NOT EXISTS email_drafts (id INTEGER PRIMARY KEY AUTOINCREMENT, recipient TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft', created_at TEXT NOT NULL)")
+        c.execute("CREATE TABLE IF NOT EXISTS approvals (id INTEGER PRIMARY KEY AUTOINCREMENT, action_type TEXT NOT NULL, description TEXT NOT NULL, payload TEXT NOT NULL DEFAULT '{}', status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL, decided_at TEXT)")
         c.execute("INSERT OR IGNORE INTO state VALUES ('stage','Hatchling')")
         c.execute("INSERT OR IGNORE INTO state VALUES ('location','Meadow')")
         c.execute("INSERT OR IGNORE INTO state VALUES ('coins','100')")
@@ -45,6 +66,30 @@ def init_db():
             c.execute("INSERT OR IGNORE INTO world_objects(id,label,kind,x,z,created_at) VALUES(?,?,?,?,?,?)", (*obj, now()))
 
 init_db()
+
+def authenticated(request: Request) -> bool:
+    if ENV != "production" and not ADMIN_PASSWORD:
+        return True
+    token = request.cookies.get(COOKIE_NAME)
+    if not token:
+        return False
+    try:
+        serializer.loads(token, max_age=SESSION_MAX_AGE)
+        return True
+    except (BadSignature, SignatureExpired):
+        return False
+
+@app.middleware("http")
+async def require_dashboard_session(request: Request, call_next):
+    public_paths = {"/health", "/auth/status", "/auth/login"}
+    if request.method == "OPTIONS" or request.url.path in public_paths or request.url.path.startswith("/docs") or request.url.path in {"/openapi.json", "/redoc"}:
+        return await call_next(request)
+    if not authenticated(request):
+        return Response('{"detail":"Sign in to Pip first."}', status_code=401, media_type="application/json")
+    return await call_next(request)
+
+class LoginIn(BaseModel):
+    password: str = Field(min_length=1, max_length=256)
 
 class ActivityIn(BaseModel):
     kind: str = Field(min_length=1, max_length=40)
@@ -82,33 +127,69 @@ class TransactionIn(BaseModel):
     reason: str = Field(min_length=1, max_length=120)
     direction: str = Field(pattern="^(earn|spend)$")
 
+class EmailDraftIn(BaseModel):
+    recipient: str = Field(min_length=3, max_length=254)
+    subject: str = Field(min_length=1, max_length=180)
+    body: str = Field(min_length=1, max_length=5000)
+
+class ApprovalIn(BaseModel):
+    action_type: str = Field(min_length=1, max_length=60)
+    description: str = Field(min_length=1, max_length=500)
+    payload: dict = Field(default_factory=dict)
+
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "pip-api", "version": "0.2.0"}
+    return {"status":"ok","service":"pip-api","version":"0.3.0"}
+
+@app.get("/auth/status")
+def auth_status():
+    return {"required":bool(ADMIN_PASSWORD) or ENV=="production","session_cookie":COOKIE_NAME}
+
+@app.post("/auth/login")
+def login(item: LoginIn, request: Request, response: Response):
+    if not ADMIN_PASSWORD:
+        if ENV == "production":
+            raise HTTPException(503,"Dashboard password is not configured.")
+        return {"ok":True,"auth_required":False}
+    client = request.client.host if request.client else "unknown"
+    attempts = login_attempts[client]
+    current = time.time()
+    while attempts and current - attempts[0] > 900:
+        attempts.popleft()
+    if len(attempts) >= 8:
+        raise HTTPException(429,"Too many sign-in attempts. Try again later.")
+    if not hmac.compare_digest(item.password, ADMIN_PASSWORD):
+        attempts.append(current)
+        raise HTTPException(401,"That password did not match.")
+    attempts.clear()
+    token = serializer.dumps({"role":"owner"})
+    cross_site = ENV == "production"
+    response.set_cookie(COOKIE_NAME,token,max_age=SESSION_MAX_AGE,httponly=True,secure=cross_site,samesite="none" if cross_site else "lax",path="/")
+    return {"ok":True,"auth_required":True}
+
+@app.post("/auth/logout")
+def logout(response: Response):
+    response.delete_cookie(COOKIE_NAME,path="/")
+    return {"ok":True}
 
 @app.get("/profile")
 def profile():
     with connect() as c:
-        state = {r["key"]: r["value"] for r in c.execute("SELECT key,value FROM state")}
-        interests = [r["name"] for r in c.execute("SELECT name FROM interests ORDER BY added_at")]
-        counts = {
-            "memories": c.execute("SELECT COUNT(*) FROM memories").fetchone()[0],
-            "goals": c.execute("SELECT COUNT(*) FROM goals WHERE status='active'").fetchone()[0],
-            "projects": c.execute("SELECT COUNT(*) FROM projects").fetchone()[0],
-        }
+        state={r["key"]:r["value"] for r in c.execute("SELECT key,value FROM state")}
+        interests=[r["name"] for r in c.execute("SELECT name FROM interests ORDER BY added_at")]
+        counts={"memories":c.execute("SELECT COUNT(*) FROM memories").fetchone()[0],"goals":c.execute("SELECT COUNT(*) FROM goals WHERE status='active'").fetchone()[0],"projects":c.execute("SELECT COUNT(*) FROM projects").fetchone()[0]}
     return {"name":"Pip","species":"Dragon","stage":state.get("stage","Hatchling"),"location":state.get("location","Meadow"),"coins":int(state.get("coins","100")),"interests":interests,**counts}
 
 @app.get("/activity")
-def activity(limit: int = 30):
+def activity(limit: int=30):
     with connect() as c:
-        rows = c.execute("SELECT * FROM activity ORDER BY id DESC LIMIT ?", (max(1,min(limit,100)),)).fetchall()
-    return [dict(r) for r in rows]
+        return [dict(r) for r in c.execute("SELECT * FROM activity ORDER BY id DESC LIMIT ?",(max(1,min(limit,100)),))]
 
 @app.post("/activity")
 def add_activity(item: ActivityIn):
-    stamp = now()
+    stamp=now()
     with connect() as c:
-        cur = c.execute("INSERT INTO activity(kind,title,detail,created_at) VALUES(?,?,?,?)",(item.kind,item.title,item.detail,stamp))
+        cur=c.execute("INSERT INTO activity(kind,title,detail,created_at) VALUES(?,?,?,?)",(item.kind,item.title,item.detail,stamp))
     return {"id":cur.lastrowid,"created_at":stamp,**item.model_dump()}
 
 @app.get("/interests")
@@ -118,23 +199,20 @@ def interests():
 
 @app.post("/interests")
 def add_interest(item: InterestIn):
-    name = item.name.strip()
-    if not name:
-        raise HTTPException(400,"Interest cannot be blank")
-    with connect() as c:
-        c.execute("INSERT OR IGNORE INTO interests(name,added_at) VALUES(?,?)",(name,now()))
+    name=item.name.strip()
+    if not name: raise HTTPException(400,"Interest cannot be blank")
+    with connect() as c: c.execute("INSERT OR IGNORE INTO interests(name,added_at) VALUES(?,?)",(name,now()))
     return {"ok":True,"interest":name}
 
 @app.get("/memories")
-def memories(limit: int = 50):
+def memories(limit: int=50):
     with connect() as c:
         return [dict(r) for r in c.execute("SELECT * FROM memories ORDER BY id DESC LIMIT ?",(max(1,min(limit,100)),))]
 
 @app.post("/memories")
 def add_memory(item: NoteIn):
     stamp=now()
-    with connect() as c:
-        cur=c.execute("INSERT INTO memories(note,source,created_at) VALUES(?,?,?)",(item.note.strip(),item.source,stamp))
+    with connect() as c: cur=c.execute("INSERT INTO memories(note,source,created_at) VALUES(?,?,?)",(item.note.strip(),item.source,stamp))
     return {"id":cur.lastrowid,"created_at":stamp,**item.model_dump()}
 
 @app.get("/goals")
@@ -177,19 +255,18 @@ def wallet_transaction(item: TransactionIn):
     with connect() as c:
         c.execute("BEGIN IMMEDIATE")
         balance=int(c.execute("SELECT value FROM state WHERE key='coins'").fetchone()[0])
-        if balance+delta < 0:
-            raise HTTPException(409,"Pip does not have enough virtual coins for that transaction")
-        balance += delta
+        if balance+delta<0: raise HTTPException(409,"Pip does not have enough virtual coins for that transaction")
+        balance+=delta
         c.execute("UPDATE state SET value=? WHERE key='coins'",(str(balance),))
         cur=c.execute("INSERT INTO wallet_transactions(amount,reason,created_at) VALUES(?,?,?)",(delta,item.reason,stamp))
-        c.execute("INSERT INTO activity(kind,title,detail,created_at) VALUES(?,?,?,?)",("economy", "Virtual coins "+("earned" if delta>0 else "spent"),f"{abs(delta)} coins · {item.reason}",stamp))
+        c.execute("INSERT INTO activity(kind,title,detail,created_at) VALUES(?,?,?,?)",("economy","Virtual coins "+("earned" if delta>0 else "spent"),f"{abs(delta)} coins · {item.reason}",stamp))
     return {"id":cur.lastrowid,"balance":balance,"amount":delta,"reason":item.reason,"created_at":stamp}
 
 @app.get("/world")
 def world():
     with connect() as c:
         objects=[dict(r) for r in c.execute("SELECT id,label,kind,x,z FROM world_objects ORDER BY created_at")]
-        position = {"x": float(c.execute("SELECT value FROM state WHERE key='pip_x'").fetchone()[0]), "z": float(c.execute("SELECT value FROM state WHERE key='pip_z'").fetchone()[0])}
+        position={"x":float(c.execute("SELECT value FROM state WHERE key='pip_x'").fetchone()[0]),"z":float(c.execute("SELECT value FROM state WHERE key='pip_z'").fetchone()[0])}
     return {"name":"Pip's Meadow","objects":objects,"position":position}
 
 @app.post("/world/position")
@@ -203,10 +280,8 @@ def save_world_position(item: WorldPositionIn):
 def add_world_object(item: ObjectIn):
     stamp=now()
     with connect() as c:
-        try:
-            c.execute("INSERT INTO world_objects(id,label,kind,x,z,created_at) VALUES(?,?,?,?,?,?)",(item.id,item.label,item.kind,item.x,item.z,stamp))
-        except sqlite3.IntegrityError:
-            raise HTTPException(409,"An object with that ID already exists")
+        try: c.execute("INSERT INTO world_objects(id,label,kind,x,z,created_at) VALUES(?,?,?,?,?,?)",(item.id,item.label,item.kind,item.x,item.z,stamp))
+        except sqlite3.IntegrityError: raise HTTPException(409,"An object with that ID already exists")
         c.execute("INSERT INTO activity(kind,title,detail,created_at) VALUES(?,?,?,?)",("world","Something new appeared",item.label,stamp))
     return {"ok":True,**item.model_dump()}
 
@@ -215,25 +290,63 @@ def mind_status():
     with connect() as c:
         last=c.execute("SELECT created_at FROM activity WHERE kind='routine' ORDER BY id DESC LIMIT 1").fetchone()
         count=c.execute("SELECT COUNT(*) FROM activity WHERE kind='routine'").fetchone()[0]
-    return {"mode":"starter-routines","llm_connected":False,"worker_enabled_by_running_worker":True,"routine_count":count,"last_routine_at":last["created_at"] if last else None,"note":"These are simple scheduled starter routines, not an LLM-driven mind."}
+    return {"mode":"starter-routines","llm_connected":False,"routine_count":count,"last_routine_at":last["created_at"] if last else None}
 
-@app.post("/mind/tick")
-def mind_tick():
+@app.get("/mind/agent/status")
+def mind_agent_status():
+    from app.mind import agent_status
+    return agent_status()
+
+@app.post("/mind/agent/tick")
+def mind_agent_tick():
+    from app.mind import run_agent_cycle
+    try: return run_agent_cycle()
+    except Exception as exc:
+        raise HTTPException(502,f"Pip's AI cycle failed: {type(exc).__name__}: {str(exc)[:240]}")
+
+@app.get("/integrations")
+def integrations():
+    return [
+        {"id":"github","name":"GitHub","status":"not_connected","capabilities":["create sandbox repositories","work on branches","submit changes for approval"],"approval_required":["publishing changes","changing protected branches"]},
+        {"id":"email","name":"Email","status":"drafts_only","capabilities":["save email drafts"],"approval_required":["sending any email"]},
+        {"id":"web","name":"Public web research","status":"not_connected","capabilities":["search public information"],"approval_required":["accounts","downloads","posting","purchases"]},
+        {"id":"social","name":"Social publishing","status":"not_connected","capabilities":["prepare post drafts"],"approval_required":["publishing posts"]},
+        {"id":"economy","name":"Real-world payments","status":"disabled","capabilities":["none"],"approval_required":["all financial activity"]}
+    ]
+
+@app.get("/email/drafts")
+def email_drafts():
     with connect() as c:
-        names=[r["name"] for r in c.execute("SELECT name FROM interests ORDER BY added_at")]
-        places=[r["label"] for r in c.execute("SELECT label FROM world_objects")]
-        options=[
-            ("Took a quiet stroll","Pip wandered around the meadow and spent a little time exploring."),
-            ("Paused by the pond","Pip visited the pond and watched the water for a while."),
-            ("Looked around the meadow","Pip noticed the places that make up his little home."),
-        ]
-        if names:
-            topic=random.choice(names)
-            options.append(("Spent time thinking about "+topic,f"Pip's current interest list includes {topic}. This routine records the topic; it does not claim he researched it."))
-        if places:
-            options.append(("Visited "+random.choice(places),"Pip's routine selected a saved place in his world."))
-        title,detail=random.choice(options)
-        stamp=now()
-        c.execute("INSERT INTO activity(kind,title,detail,created_at) VALUES(?,?,?,?)",("routine",title,detail,stamp))
-        c.execute("INSERT INTO memories(note,source,created_at) VALUES(?,?,?)",(title+": "+detail,"routine",stamp))
-    return {"ok":True,"title":title,"detail":detail,"created_at":stamp}
+        return [dict(r) for r in c.execute("SELECT * FROM email_drafts ORDER BY id DESC LIMIT 100")]
+
+@app.post("/email/drafts")
+def create_email_draft(item: EmailDraftIn):
+    stamp=now()
+    with connect() as c:
+        cur=c.execute("INSERT INTO email_drafts(recipient,subject,body,created_at) VALUES(?,?,?,?)",(item.recipient,item.subject,item.body,stamp))
+        c.execute("INSERT INTO activity(kind,title,detail,created_at) VALUES(?,?,?,?)",("email","Pip prepared an email draft",item.subject,stamp))
+    return {"id":cur.lastrowid,"recipient":item.recipient,"subject":item.subject,"body":item.body,"status":"draft","created_at":stamp}
+
+@app.get("/approvals")
+def approvals():
+    with connect() as c:
+        return [dict(r) for r in c.execute("SELECT * FROM approvals ORDER BY id DESC LIMIT 100")]
+
+@app.post("/approvals")
+def create_approval(item: ApprovalIn):
+    import json
+    stamp=now()
+    with connect() as c:
+        cur=c.execute("INSERT INTO approvals(action_type,description,payload,created_at) VALUES(?,?,?,?)",(item.action_type,item.description,json.dumps(item.payload)[:5000],stamp))
+    return {"id":cur.lastrowid,"action_type":item.action_type,"description":item.description,"status":"pending","created_at":stamp}
+
+@app.post("/approvals/{approval_id}/decision")
+def decide_approval(approval_id: int, decision: str):
+    if decision not in {"approved","denied"}: raise HTTPException(400,"Decision must be approved or denied")
+    stamp=now()
+    with connect() as c:
+        row=c.execute("SELECT * FROM approvals WHERE id=?",(approval_id,)).fetchone()
+        if not row: raise HTTPException(404,"Approval request not found")
+        if row["status"]!="pending": raise HTTPException(409,"This request has already been decided")
+        c.execute("UPDATE approvals SET status=?,decided_at=? WHERE id=?",(decision,stamp,approval_id))
+    return {"id":approval_id,"status":decision,"decided_at":stamp,"executed":False,"note":"This records a decision only; no external action is executed."}
