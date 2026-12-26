@@ -12,6 +12,9 @@ import sqlite3
 from typing import Any
 
 from openai import OpenAI
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 DATA_DIR = Path(os.getenv("PIP_DATA_DIR", str(Path(__file__).resolve().parent.parent / "data")))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
