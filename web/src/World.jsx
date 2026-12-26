@@ -32,8 +32,8 @@ export default function World(){
   for(const x of[-.27,.27]){const horn=new THREE.Mesh(new THREE.ConeGeometry(.12,.38,5),makeMaterial("#d7c69f"));horn.position.set(x,2.08,-.35);pip.add(horn)}
   for(const x of[-.7,.7]){const wing=new THREE.Mesh(new THREE.ConeGeometry(.55,.8,4),makeMaterial("#b3a88c"));wing.position.set(x,1.1,.1);wing.rotation.z=x<0?-.9:.9;pip.add(wing)}
   const objectsGroup=new THREE.Group();scene.add(objectsGroup);
-  let alive=true;
-  fetch(API+"/world").then(r=>r.ok?r.json():Promise.reject()).then(data=>{if(!alive)return;setWorldName((data.name||"Pip's Meadow").toUpperCase());objectsGroup.clear();(data.objects||[]).forEach(o=>addObject(objectsGroup,o));setWorldStatus("World loaded")}).catch(()=>{if(!alive)return;[[-4,-4,"cottage"],[-8,1,"tree"],[6,-2,"pond"],[8,-7,"tree"],[10,2,"tree"]].forEach(([x,z,kind])=>addObject(objectsGroup,{x,z,kind}));setWorldStatus("Local preview")});
+  let alive=true,lastSavedX=0,lastSavedZ=2,saveClock=0,wasMoving=false;
+  fetch(API+"/world").then(r=>r.ok?r.json():Promise.reject()).then(data=>{if(!alive)return;setWorldName((data.name||"Pip's Meadow").toUpperCase());objectsGroup.clear();(data.objects||[]).forEach(o=>addObject(objectsGroup,o));if(data.position){pip.position.x=data.position.x;pip.position.z=data.position.z;lastSavedX=pip.position.x;lastSavedZ=pip.position.z}setWorldStatus("World loaded")}).catch(()=>{if(!alive)return;[[-4,-4,"cottage"],[-8,1,"tree"],[6,-2,"pond"],[8,-7,"tree"],[10,2,"tree"]].forEach(([x,z,kind])=>addObject(objectsGroup,{x,z,kind}));setWorldStatus("Local preview")});
   const keys=new Set();let yaw=0,zoom=8,drag=false,lastX=0,lastY=0;
   const down=e=>{keys.add(e.key.toLowerCase());if(["arrowup","arrowdown","arrowleft","arrowright"," "].includes(e.key.toLowerCase()))e.preventDefault()};
   const up=e=>keys.delete(e.key.toLowerCase());
@@ -51,6 +51,10 @@ export default function World(){
    let side=(keys.has("d")||keys.has("arrowright")||touchKeys.has("right")?1:0)-(keys.has("a")||keys.has("arrowleft")||touchKeys.has("left")?1:0);
    const moving=Math.abs(forward)+Math.abs(side)>0;
    if(moving){const len=Math.hypot(forward,side);forward/=len;side/=len;const speed=4.2;const dx=(side*Math.cos(yaw)-forward*Math.sin(yaw))*speed*dt;const dz=(side*Math.sin(yaw)+forward*Math.cos(yaw))*speed*dt;pip.position.x=THREE.MathUtils.clamp(pip.position.x+dx,-24,24);pip.position.z=THREE.MathUtils.clamp(pip.position.z+dz,-24,24);pip.rotation.y=Math.atan2(dx,dz)+Math.PI}
+   if(moving)saveClock+=dt;
+   const shouldSave=(saveClock>=2||(wasMoving&&!moving))&&(Math.hypot(pip.position.x-lastSavedX,pip.position.z-lastSavedZ)>.2);
+   if(shouldSave){const position={x:pip.position.x,z:pip.position.z};saveClock=0;lastSavedX=position.x;lastSavedZ=position.z;fetch(API+"/world/position",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(position)}).catch(()=>{})}
+   if(!moving)saveClock=0;wasMoving=moving;
    pip.position.y=moving?Math.abs(Math.sin(performance.now()*.012))*.08:Math.sin(performance.now()*.002)*.035;
    const target=new THREE.Vector3(pip.position.x+Math.sin(yaw)*zoom*.7,5.3,pip.position.z+Math.cos(yaw)*zoom*.7);
    camera.position.lerp(target,.12);camera.lookAt(pip.position.x,1,pip.position.z);
