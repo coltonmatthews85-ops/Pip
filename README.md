@@ -4,8 +4,8 @@ Pip is a persistent fantasy-dragon project: a rough, cute, geometric creature wi
 
 ## Current foundation — 0.3
 - `web/`: React + Vite + Three.js world and private dashboard.
-- `api/`: FastAPI service with SQLite persistence for profile, activity, memories, interests, goals, projects, world objects, virtual coins, email drafts and approval records.
-- `api/app/mind.py`: constrained AI decision engine. It can choose only local journal, interest, goal, project, exploration or rest actions.
+- `api/`: FastAPI service with SQLite persistence for profile, activity, memories, interests, goals, projects, world objects, virtual coins, a virtual shop and order history, email drafts and approval records.
+- `api/app/mind.py`: constrained AI decision engine with a daily cycle cap. It can choose only local journal, interest, goal, project, exploration or rest actions.
 - `api/app/worker.py`: separate background process for scheduled AI cycles.
 - `api/Dockerfile` and `docker-compose.yml`: repeatable local container setup.
 - `.github/workflows/ci.yml`: API tests and frontend production build.
