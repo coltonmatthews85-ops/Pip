@@ -20,7 +20,7 @@ This is a **setup-ready foundation, not a live autonomous service**. The world i
    ```bash
    docker compose up --build
    ```
-5. Open http://localhost:5173 after starting the website as described below. API health: http://localhost:8000/health.
+5. Open http://localhost:5173. API health: http://localhost:8000/health. The website, API and worker all start from the same Compose command.
 
 The compose file starts the API and a separate worker. The worker stays idle while the AI switch is off.
 
