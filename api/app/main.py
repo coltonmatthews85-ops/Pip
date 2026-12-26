@@ -189,7 +189,7 @@ def wallet_transaction(item: TransactionIn):
 def world():
     with connect() as c:
         objects=[dict(r) for r in c.execute("SELECT id,label,kind,x,z FROM world_objects ORDER BY created_at")]
-    position = {"x": float(c.execute("SELECT value FROM state WHERE key='pip_x'").fetchone()[0]), "z": float(c.execute("SELECT value FROM state WHERE key='pip_z'").fetchone()[0])}
+        position = {"x": float(c.execute("SELECT value FROM state WHERE key='pip_x'").fetchone()[0]), "z": float(c.execute("SELECT value FROM state WHERE key='pip_z'").fetchone()[0])}
     return {"name":"Pip's Meadow","objects":objects,"position":position}
 
 @app.post("/world/position")
