@@ -297,13 +297,6 @@ def add_world_object(item: ObjectIn):
         c.execute("INSERT INTO activity(kind,title,detail,created_at) VALUES(?,?,?,?)",("world","Something new appeared",item.label,stamp))
     return {"ok":True,**item.model_dump()}
 
-@app.get("/mind/status")
-def mind_status():
-    with connect() as c:
-        last=c.execute("SELECT created_at FROM activity WHERE kind='routine' ORDER BY id DESC LIMIT 1").fetchone()
-        count=c.execute("SELECT COUNT(*) FROM activity WHERE kind='routine'").fetchone()[0]
-    return {"mode":"starter-routines","llm_connected":False,"routine_count":count,"last_routine_at":last["created_at"] if last else None}
-
 @app.get("/mind/agent/status")
 def mind_agent_status():
     from app.mind import agent_status
