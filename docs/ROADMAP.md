@@ -5,7 +5,7 @@
 - [x] Keyboard and touch movement
 - [x] Persistent profile, activity, interests, memories, goals and projects
 - [x] Saved world objects and Pip position
-- [x] Fictional coin ledger
+- [x] Fictional coin ledger\n- [x] Starter virtual shop, purchases and order history
 - [x] Dashboard login/session foundation
 - [x] Email draft storage and approval-record foundation
 - [x] Constrained AI decision engine and separate worker process
