@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from "react";
 import * as THREE from "three";
 
-const API=import.meta.env.VITE_PIP_API||"http://localhost:8000";
+const API=import.meta.env.VITE_PIP_API||"http://localhost:8000";\nconst touchKeys=new Set();
 
 function makeMaterial(color,roughness=1){return new THREE.MeshStandardMaterial({color,roughness,flatShading:true})}
 function addTree(scene,x,z){const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.16,.22,1.4,5),makeMaterial("#80674d"));trunk.position.set(x,.7,z);scene.add(trunk);const crown=new THREE.Mesh(new THREE.IcosahedronGeometry(1.15,0),makeMaterial("#6f8d62"));crown.position.set(x,1.9,z);scene.add(crown)}
@@ -43,12 +43,12 @@ export default function World(){
   const pointerUp=()=>{drag=false};
   const wheel=e=>{zoom=THREE.MathUtils.clamp(zoom+(e.deltaY>0?1:-1),5,15)};
   renderer.domElement.addEventListener("pointerdown",pointerDown);renderer.domElement.addEventListener("pointermove",pointerMove);renderer.domElement.addEventListener("pointerup",pointerUp);renderer.domElement.addEventListener("pointercancel",pointerUp);renderer.domElement.addEventListener("wheel",wheel,{passive:true});
-  const held=new Set();
+  
   const frameClock=new THREE.Clock();let frame;
   const draw=()=>{
    frame=requestAnimationFrame(draw);const dt=Math.min(frameClock.getDelta(),.05);
-   let forward=(keys.has("w")||keys.has("arrowup")||held.has("up")?1:0)-(keys.has("s")||keys.has("arrowdown")||held.has("down")?1:0);
-   let side=(keys.has("d")||keys.has("arrowright")||held.has("right")?1:0)-(keys.has("a")||keys.has("arrowleft")||held.has("left")?1:0);
+   let forward=(keys.has("w")||keys.has("arrowup")||touchKeys.has("up")?1:0)-(keys.has("s")||keys.has("arrowdown")||touchKeys.has("down")?1:0);
+   let side=(keys.has("d")||keys.has("arrowright")||touchKeys.has("right")?1:0)-(keys.has("a")||keys.has("arrowleft")||touchKeys.has("left")?1:0);
    const moving=Math.abs(forward)+Math.abs(side)>0;
    if(moving){const len=Math.hypot(forward,side);forward/=len;side/=len;const speed=4.2;const dx=(side*Math.cos(yaw)-forward*Math.sin(yaw))*speed*dt;const dz=(side*Math.sin(yaw)+forward*Math.cos(yaw))*speed*dt;pip.position.x=THREE.MathUtils.clamp(pip.position.x+dx,-24,24);pip.position.z=THREE.MathUtils.clamp(pip.position.z+dz,-24,24);pip.rotation.y=Math.atan2(dx,dz)+Math.PI}
    pip.position.y=moving?Math.abs(Math.sin(performance.now()*.012))*.08:Math.sin(performance.now()*.002)*.035;
@@ -61,6 +61,4 @@ export default function World(){
   return()=>{alive=false;cancelAnimationFrame(frame);window.removeEventListener("resize",resize);window.removeEventListener("keydown",down);window.removeEventListener("keyup",up);renderer.domElement.removeEventListener("pointerdown",pointerDown);renderer.domElement.removeEventListener("pointermove",pointerMove);renderer.domElement.removeEventListener("pointerup",pointerUp);renderer.domElement.removeEventListener("pointercancel",pointerUp);renderer.domElement.removeEventListener("wheel",wheel);renderer.dispose();if(el.contains(renderer.domElement))el.removeChild(renderer.domElement)};
  },[]);
  const hold=(direction,on)=>e=>{e.preventDefault();const event=new CustomEvent("pip-control",{detail:{direction,on}});window.dispatchEvent(event)};
- useEffect(()=>{const set=e=>{if(e.detail.on)window.__pipHeld?.add(e.detail.direction);else window.__pipHeld?.delete(e.detail.direction)};window.__pipHeld=new Set();const handler=e=>{if(e.detail.on)window.__pipHeld.add(e.detail.direction);else window.__pipHeld.delete(e.detail.direction)};window.addEventListener("pip-control",handler);return()=>window.removeEventListener("pip-control",handler)},[]);
- return <div className="world"><div className="world-label">🌿 {worldName} <span>WASD / arrows to move · drag to look · scroll to zoom</span></div><div className="canvas" ref={ref}/><div className="world-note"><b>Pip is here</b><small>{worldStatus} · Walk around his meadow.</small></div><div className="world-pad" aria-label="Touch movement controls"><button onPointerDown={hold("up",true)} onPointerUp={hold("up",false)} onPointerLeave={hold("up",false)}>↑</button><div><button onPointerDown={hold("left",true)} onPointerUp={hold("left",false)} onPointerLeave={hold("left",false)}>←</button><button onPointerDown={hold("down",true)} onPointerUp={hold("down",false)} onPointerLeave={hold("down",false)}>↓</button><button onPointerDown={hold("right",true)} onPointerUp={hold("right",false)} onPointerLeave={hold("right",false)}>→</button></div></div></div>
-}
+ useEffect(()=>{const handler=e=>{if(e.detail.on)touchKeys.add(e.detail.direction);else touchKeys.delete(e.detail.direction)};window.addEventListener("pip-control",handler);return()=>window.removeEventListener("pip-control",handler)},[]);
