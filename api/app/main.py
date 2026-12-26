@@ -182,7 +182,7 @@ def wallet_transaction(item: TransactionIn):
 @app.get("/world")
 def world():
     with connect() as c:
-        objects=[dict(r) for r in c.execute("SELECT id,label,type AS kind,x,z FROM (SELECT id,label,kind AS type,x,z FROM world_objects) ORDER BY created_at")]
+        objects=[dict(r) for r in c.execute("SELECT id,label,kind,x,z FROM world_objects ORDER BY created_at")]
     return {"name":"Pip's Meadow","objects":objects}
 
 @app.post("/world/objects")
