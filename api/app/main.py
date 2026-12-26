@@ -38,6 +38,8 @@ def init_db():
         c.execute("INSERT OR IGNORE INTO state VALUES ('stage','Hatchling')")
         c.execute("INSERT OR IGNORE INTO state VALUES ('location','Meadow')")
         c.execute("INSERT OR IGNORE INTO state VALUES ('coins','100')")
+        c.execute("INSERT OR IGNORE INTO state VALUES ('pip_x','0')")
+        c.execute("INSERT OR IGNORE INTO state VALUES ('pip_z','2')")
         defaults = [("cottage","Little cottage","cottage",-4,-4),("oak","Old oak","tree",-8,1),("pond","Quiet pond","pond",6,-2)]
         for obj in defaults:
             c.execute("INSERT OR IGNORE INTO world_objects(id,label,kind,x,z,created_at) VALUES(?,?,?,?,?,?)", (*obj, now()))
@@ -70,6 +72,10 @@ class ObjectIn(BaseModel):
     kind: str = Field(min_length=1, max_length=40)
     x: float = Field(ge=-100, le=100)
     z: float = Field(ge=-100, le=100)
+
+class WorldPositionIn(BaseModel):
+    x: float = Field(ge=-24, le=24)
+    z: float = Field(ge=-24, le=24)
 
 class TransactionIn(BaseModel):
     amount: int = Field(gt=0, le=10000)
@@ -183,7 +189,15 @@ def wallet_transaction(item: TransactionIn):
 def world():
     with connect() as c:
         objects=[dict(r) for r in c.execute("SELECT id,label,kind,x,z FROM world_objects ORDER BY created_at")]
-    return {"name":"Pip's Meadow","objects":objects}
+    position = {"x": float(c.execute("SELECT value FROM state WHERE key='pip_x'").fetchone()[0]), "z": float(c.execute("SELECT value FROM state WHERE key='pip_z'").fetchone()[0])}
+    return {"name":"Pip's Meadow","objects":objects,"position":position}
+
+@app.post("/world/position")
+def save_world_position(item: WorldPositionIn):
+    with connect() as c:
+        c.execute("UPDATE state SET value=? WHERE key='pip_x'",(str(item.x),))
+        c.execute("UPDATE state SET value=? WHERE key='pip_z'",(str(item.z),))
+    return {"ok":True,"position":item.model_dump()}
 
 @app.post("/world/objects")
 def add_world_object(item: ObjectIn):
