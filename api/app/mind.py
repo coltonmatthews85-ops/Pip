@@ -20,6 +20,7 @@ DATA_DIR = Path(os.getenv("PIP_DATA_DIR", str(Path(__file__).resolve().parent.pa
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 DB = DATA_DIR / "pip.db"
 MODEL = os.getenv("PIP_AI_MODEL", "gpt-4.1-mini")
+MAX_DAILY_CYCLES = max(1, int(os.getenv("PIP_AGENT_MAX_CYCLES_PER_DAY", "48")))
 ALLOWED_ACTIONS = {"journal", "interest", "goal", "project", "explore", "rest"}
 
 @contextmanager
@@ -123,6 +124,11 @@ def run_agent_cycle() -> dict[str, Any]:
     key = os.getenv("OPENAI_API_KEY")
     if not key:
         return {"status":"needs_setup","reason":"OPENAI_API_KEY is not configured. No AI request was made."}
+    today = datetime.now(timezone.utc).date().isoformat()
+    with connect() as db:
+        used_today = db.execute("SELECT COUNT(*) FROM agent_runs WHERE status='success' AND substr(created_at,1,10)=?", (today,)).fetchone()[0]
+    if used_today >= MAX_DAILY_CYCLES:
+        return {"status":"daily_limit","used_today":used_today,"limit":MAX_DAILY_CYCLES}
     snapshot = context_snapshot()
     client = OpenAI(api_key=key)
     instructions = (
@@ -160,4 +166,7 @@ def agent_status() -> dict[str, Any]:
         latest = db.execute("SELECT status,action,summary,error,created_at FROM agent_runs ORDER BY id DESC LIMIT 1").fetchone()
     enabled = os.getenv("PIP_AGENT_ENABLED","false").lower() in {"1","true","yes"}
     configured = bool(os.getenv("OPENAI_API_KEY"))
-    return {"enabled":enabled,"configured":configured,"model":MODEL if configured else None,"successful_cycles":count,"last_run":dict(latest) if latest else None,"capabilities":sorted(ALLOWED_ACTIONS),"external_tools_enabled":False}
+    today = datetime.now(timezone.utc).date().isoformat()
+    with connect() as db:
+        used_today = db.execute("SELECT COUNT(*) FROM agent_runs WHERE status='success' AND substr(created_at,1,10)=?", (today,)).fetchone()[0]
+    return {"enabled":enabled,"configured":configured,"model":MODEL if configured else None,"successful_cycles":count,"cycles_today":used_today,"daily_cycle_limit":MAX_DAILY_CYCLES,"last_run":dict(latest) if latest else None,"capabilities":sorted(ALLOWED_ACTIONS),"external_tools_enabled":False}
