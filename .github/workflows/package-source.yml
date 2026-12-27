@@ -1,0 +1,41 @@
+name: Package Pip source ZIP
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/PIP-VISION.md"
+      - "docs/API-AND-HOSTING.md"
+      - ".github/workflows/package-source.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Create source archive
+        run: |
+          mkdir -p dist
+          git archive --format=zip --prefix=Pip/ HEAD -o dist/Pip-project.zip
+      - name: Add package notes
+        run: |
+          cat > dist/CONTENTS.txt <<'EOF'
+          Pip source package
+          Includes the tracked repository files at the commit that triggered this workflow.
+          Read docs/PIP-VISION.md for the full product requirements.
+          Read docs/API-AND-HOSTING.md for API/model/server setup.
+          No secrets or runtime database files are included.
+          EOF
+      - name: Upload ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pip-project-source
+          path: |
+            dist/Pip-project.zip
+            dist/CONTENTS.txt
+          retention-days: 14
