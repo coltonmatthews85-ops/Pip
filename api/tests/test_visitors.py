@@ -13,3 +13,21 @@ def test_visitors_can_write_and_pip_judges_gifts(monkeypatch):
     gift = visitors.waiting()["gifts"][0]
     assert _apply({"type": "gift", "target": gift["id"], "keep": True})["verified"]
     assert _apply({"type": "eat"})["verified"]
+
+
+def test_picture_offerings_are_persisted(monkeypatch):
+    import base64
+    from app.mind import connect
+
+    init_db()
+    monkeypatch.setattr(main, "ADMIN_PASSWORD", "a-long-test-password")
+    monkeypatch.setenv("PIP_PUBLIC_VIEW", "true")
+    visitors._last.clear()
+    image_data = "data:image/png;base64," + base64.b64encode(b"\\x89PNG\\r\\n\\x1a\\nPip test image").decode("ascii")
+    client = TestClient(app)
+    response = client.post("/visit/message", json={"text": "picture persistence test", "image_data": image_data})
+    assert response.status_code == 200
+    with connect() as db:
+        row = db.execute("SELECT image_data FROM visits WHERE text=? ORDER BY id DESC LIMIT 1", ("picture persistence test",)).fetchone()
+    assert row is not None
+    assert row["image_data"] == image_data
