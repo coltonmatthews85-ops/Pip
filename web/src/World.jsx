@@ -75,7 +75,7 @@ export default function World({world}){
   scene.add(new THREE.HemisphereLight("#f7ead7","#66727a",2));const sun=new THREE.DirectionalLight("#ffe2b8",2.1);sun.position.set(-8,15,6);scene.add(sun);
   // Paved street with a tiled asphalt surface, gutters and only two crosswalks.
   box(scene,0,-.22,-43,16,.4,110,"#77777a");box(scene,-10,-.12,-43,4,.2,110,"#c3b9a9");box(scene,10,-.12,-43,4,.2,110,"#c3b9a9");
-  const asphalt=new THREE.Mesh(new THREE.PlaneGeometry(16,110),new THREE.MeshStandardMaterial({map:asphaltTexture(),roughness:1}));asphalt.rotation.x=-Math.PI/2;asphalt.position.set(0,-.165,-43);scene.add(asphalt);
+  const asphalt=new THREE.Mesh(new THREE.PlaneGeometry(16,110),new THREE.MeshStandardMaterial({map:asphaltTexture(),roughness:1}));asphalt.rotation.x=-Math.PI/2;asphalt.position.set(0,.005,-43);scene.add(asphalt);
   for(const x of[-8.05,8.05])box(scene,x,.02,-43,.18,.18,110,"#e4d5b9");
   for(const z of[-5,-57])for(let x=-6.2;x<=6.2;x+=2.05)box(scene,x,.035,z,1.35,.045,3.1,"#e5d9c5");
   // A side-street/plaza opening breaks the long corridor on the east side.
