@@ -141,3 +141,27 @@
 @keyframes interaction-arrive{0%{opacity:0;transform:translateY(8px) scale(.92)}75%{opacity:1;transform:translateY(-2px) scale(1.025)}100%{opacity:1;transform:translateY(0) scale(1)}}
 @media(max-width:800px){.spot-card-backdrop{align-items:end;padding:10px}.spot-card{width:min(460px,100%);max-height:78vh;padding:23px 18px 19px;border-radius:24px}.spot-card h2{font-size:24px}.spot-quota{grid-template-columns:1fr}.spot-quota span{white-space:normal}.bottom-center .interaction-pill{max-width:calc(100vw - 145px);padding:9px 12px}.interaction-pill b{font-size:10px}}
 @media(prefers-reduced-motion:reduce){.spot-card,.interaction-pill{animation:none}.quota-track i{transition:none}}
+
+
+/* First-release More drawer */
+.more-content{padding:4px 4px 18px;overflow:auto;max-height:min(62vh,680px)}
+.more-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+.more-col{display:grid;gap:18px;align-content:start}
+.more-group-title{margin:0 0 8px;font-size:.9rem;font-weight:700;color:#2a2338;opacity:.82}
+.more-card-box{overflow:hidden;background:#fbf2e1;border:2px solid #2a2338;border-radius:20px;color:#2a2338}
+.more-row{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:12px 14px;text-align:left;text-decoration:none;color:#2a2338;background:transparent;border:0;border-bottom:1px dashed rgba(42,35,56,.25);cursor:pointer}
+.more-row:last-child{border-bottom:0}
+.more-badge{width:34px;height:34px;flex:0 0 34px;display:grid;place-items:center;border:1.8px solid #2a2338;border-radius:10px;background:#e8dff5;font-weight:700}
+.more-meta{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}
+.more-meta strong{font-size:13px}.more-meta small{font-size:11px;line-height:1.35;color:#81766e}
+.count-pill{padding:2px 9px;border:1.8px solid #2a2338;border-radius:999px;font-size:.8rem;font-weight:700}
+.sub-links-list{display:flex;flex-direction:column;gap:8px;padding:10px 16px 14px 62px;background:rgba(42,35,56,.04)}
+.sub-links-list a,.more-page a{font-size:12px;color:#3f5ea8;text-decoration:none}
+.more-page{max-width:780px;margin:0 auto;padding:20px}
+.more-page h3{font:700 22px 'Playfair Display',serif;margin:10px 0}
+.more-page p{font-size:13px;line-height:1.7;color:#61596a}
+.more-page .text-action{display:flex;align-items:center;gap:5px;margin-bottom:15px}
+.more-content .switch{width:42px;height:24px;min-height:24px;padding:2px;border:1px solid #2a2338;border-radius:99px;background:#ded3c4;box-shadow:none;display:flex;justify-content:flex-start}
+.more-content .switch i{width:18px;height:18px;border-radius:50%;background:white}
+.more-content .switch.on{background:#91a77c;justify-content:flex-end}
+@media(max-width:760px){.more-grid{grid-template-columns:1fr;gap:16px}.more-content{max-height:64vh}.more-row{min-height:58px;padding:10px 12px}}
