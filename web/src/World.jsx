@@ -51,20 +51,20 @@ function shop(scene,x,z,name,base,accent,kind,colliders){
  for(const px of[-2.05,2.05]){const pane=box(g,px,3.45,-1.29,1.55,1.8,.035,"#ffffff",glass);ink(pane);box(g,px,4.38,-1.32,1.65,.1,.08,accent);box(g,px,2.52,-1.32,1.65,.1,.08,accent)}
  const sign=box(g,0,6.35,-1.42,3.8,.62,.16,accent,trim);ink(sign);
  const light=new THREE.PointLight("#ffe0b5",1.05,10,2);light.position.set(0,4.4,0);g.add(light);
- const counter=box(g,0,.68,.35,3.25,1.15,.68,"#b4a18a",dither(mat("#b4a18a")));ink(counter);
- const counterTop=box(g,0,1.28,.35,3.4,.12,.78,"#f7edda",dither(mat("#f7edda")));ink(counterTop);
+ const counter=box(g,1.65,.68,.35,1.3,1.15,.68,"#b4a18a",dither(mat("#b4a18a")));ink(counter);
+ const counterTop=box(g,1.65,1.28,.35,1.42,.12,.78,"#f7edda",dither(mat("#f7edda")));ink(counterTop);
  for(const px of[-2.25,2.25]){const shelf=box(g,px,2.05,.62,.48,2.1,.28,accent,dither(mat(accent)));ink(shelf)}
  const lower=name.toLowerCase();
  if(lower.includes("café")||lower.includes("cafe")){for(const px of[-1.8,1.8]){const table=box(g,px,.82,-.12,.92,.12,.78,"#d58f70",dither(mat("#d58f70")));ink(table);box(g,px,.42,-.12,.12,.72,.12,"#514650")}}
- else if(lower.includes("flower")){for(let i=0;i<5;i++){const pot=box(g,-1.8+i*.9,.35,-.28,.32,.36,.32,"#c58c70");ink(pot);const bloom=box(g,-1.8+i*.9,.72,-.28,.2,.38,.2,i%2?"#d58f9a":"#e8bd82");ink(bloom)}}
+ else if(lower.includes("flower")){for(let i=0;i<5;i++){const pot=box(g,-1.8+i*.9,.35,.72,.32,.36,.32,"#c58c70");ink(pot);const bloom=box(g,-1.8+i*.9,.72,.72,.2,.38,.2,i%2?"#d58f9a":"#e8bd82");ink(bloom)}}
  else if(lower.includes("art")){for(let i=0;i<3;i++){const canvas=box(g,-1.65+i*1.65,2.55,.98,.82,.95,.08,["#e8bd82","#9bb7a4","#d58f9a"][i]);ink(canvas)}}
- else{for(let i=0;i<3;i++){const color=["#e8bd82","#9bb7a4","#d58f9a"][i],display=box(g,-1+i,.94,-.22,.4,.45,.32,color,dither(mat(color)));ink(display)}}
+ else{for(let i=0;i<3;i++){const color=["#e8bd82","#9bb7a4","#d58f9a"][i],display=box(g,-1+i,1.08,.72,.4,.38,.28,color,dither(mat(color)));ink(display)}}
  box(g,-2.2,.98,-1.58,1.15,.22,.38,"#73534b");for(let i=0;i<5;i++)box(g,-2.62+i*.2,1.24,-1.6,.11,.32,.11,i%2?"#829c75":"#c28b75");box(g,2.65,3.3,-1.48,.16,.38,.16,"#f2b05e");
  if(colliders){const solid=(a,b,c,d)=>colliders.push({minX:a+x,maxX:b+x,minZ:c+z,maxZ:d+z});
   solid(-3,-2.82,-1.25,1.25);solid(2.82,3,-1.25,1.25);solid(-2.82,2.82,1.08,1.28);solid(-2.82,-1.1,-1.28,-1.08);solid(1.1,2.82,-1.28,-1.08);
-  solid(-1.7,1.7,.02,.72);solid(-2.5,-2,.48,.8);solid(2,2.5,.48,.8);
+  solid(.95,2.35,.02,.72);solid(-2.5,-2,.48,.8);solid(2,2.5,.48,.8);
   if(lower.includes("café")||lower.includes("cafe")){solid(-2.25,-1.35,-.55,.25);solid(1.35,2.25,-.55,.25)}
-  if(lower.includes("flower"))solid(-2,2,-.48,-.08);
+  
  }
  return g;
 }
