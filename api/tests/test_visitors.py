@@ -62,3 +62,20 @@ def test_diner_ideas_use_anonymous_session_and_wait_for_pips_review(monkeypatch)
     mark_read([], [], [{"id": first["id"], "keep": True, "reply": "I might try that idea."}])
     updated = client.get("/api/v1/visitor/actions")
     assert next(item for item in updated.json() if item["id"] == first["id"])["status"] == "kept"
+
+
+def test_visitor_note_history_is_private_to_anonymous_session(monkeypatch):
+    init_db()
+    monkeypatch.setattr(main, "ADMIN_PASSWORD", "a-long-test-password")
+    monkeypatch.setenv("PIP_PUBLIC_VIEW", "true")
+    first = TestClient(app)
+    response = first.post("/visit/message", json={"text": "session-specific note"})
+    assert response.status_code == 200
+    assert response.json()["id"]
+
+    own_history = first.get("/api/v1/visitor/notes")
+    assert any(item["text"] == "session-specific note" for item in own_history.json())
+
+    second = TestClient(app)
+    other_history = second.get("/api/v1/visitor/notes")
+    assert all(item["text"] != "session-specific note" for item in other_history.json())
