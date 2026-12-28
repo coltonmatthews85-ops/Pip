@@ -5,6 +5,7 @@ import json
 import os
 import sqlite3
 import time
+import secrets
 from contextlib import contextmanager
 from collections import defaultdict, deque
 
@@ -26,6 +27,9 @@ COOKIE_NAME = "pip_session"
 SESSION_MAX_AGE = 12 * 60 * 60
 ALLOWED_ORIGINS = [x.strip() for x in os.getenv("PIP_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",") if x.strip()]
 serializer = URLSafeTimedSerializer(SESSION_SECRET, salt="pip-dashboard-session")
+visitor_serializer = URLSafeTimedSerializer(SESSION_SECRET, salt="pip-visitor-session")
+VISITOR_COOKIE_NAME = "pip_visitor"
+VISITOR_SESSION_MAX_AGE = 180 * 24 * 60 * 60
 login_attempts = defaultdict(deque)
 
 if ENV == "production" and (not ADMIN_PASSWORD or len(ADMIN_PASSWORD) < 14 or "replace" in ADMIN_PASSWORD.lower() or "change" in ADMIN_PASSWORD.lower() or SESSION_SECRET == "local-development-only-change-me" or len(SESSION_SECRET) < 32 or "replace" in SESSION_SECRET.lower() or "change" in SESSION_SECRET.lower()):
@@ -83,6 +87,27 @@ def init_db():
 
 init_db()
 
+def visitor_identity(request: Request, response: Response) -> str:
+    signed = request.cookies.get(VISITOR_COOKIE_NAME)
+    if signed:
+        try:
+            value = visitor_serializer.loads(signed, max_age=VISITOR_SESSION_MAX_AGE)
+            if isinstance(value, str) and len(value) >= 20:
+                return value
+        except (BadSignature, SignatureExpired):
+            pass
+    value = secrets.token_urlsafe(24)
+    response.set_cookie(
+        VISITOR_COOKIE_NAME,
+        visitor_serializer.dumps(value),
+        max_age=VISITOR_SESSION_MAX_AGE,
+        httponly=True,
+        secure=ENV == "production",
+        samesite="none" if ENV == "production" else "lax",
+        path="/",
+    )
+    return value
+
 def authenticated(request: Request) -> bool:
     if ENV != "production" and not ADMIN_PASSWORD:
         return True
@@ -98,11 +123,11 @@ def authenticated(request: Request) -> bool:
 @app.middleware("http")
 async def require_dashboard_session(request: Request, call_next):
     public_paths = {"/health", "/auth/status", "/auth/login"}
-    public_api_paths = {"/api/v1/now", "/api/v1/feed", "/api/v1/mind", "/api/v1/memories", "/api/v1/who", "/api/v1/notes"}
+    public_api_paths = {"/api/v1/now", "/api/v1/feed", "/api/v1/mind", "/api/v1/memories", "/api/v1/who", "/api/v1/notes", "/api/v1/visitor/actions"}
     if request.method == "OPTIONS" or request.url.path in public_paths or request.url.path.startswith("/docs") or request.url.path in {"/openapi.json", "/redoc"}:
         return await call_next(request)
     watching = os.getenv("PIP_PUBLIC_VIEW") == "true" and request.method == "GET" and (request.url.path == "/world" or request.url.path in public_api_paths)
-    visiting = os.getenv("PIP_PUBLIC_VIEW") == "true" and request.method == "POST" and request.url.path in {"/visit/message", "/visit/gift"}
+    visiting = os.getenv("PIP_PUBLIC_VIEW") == "true" and request.method == "POST" and request.url.path in {"/visit/message", "/visit/gift", "/visit/action"}
     if not visiting and not watching and not authenticated(request):
         return Response('{"detail":"Sign in to Pip first."}', status_code=401, media_type="application/json")
     return await call_next(request)
@@ -384,6 +409,10 @@ class VisitIn(BaseModel):
     text: str = Field(default="", max_length=600)
     image_data: str | None = Field(default=None, max_length=700000)
 
+class VisitActionIn(BaseModel):
+    spot_id: str = Field(min_length=1, max_length=40)
+    action: str = Field(min_length=1, max_length=120)
+
 @app.post("/visit/{kind}")
 def visit(kind: str, item: VisitIn, request: Request):
     from app.visitors import drop
@@ -408,6 +437,15 @@ def visit(kind: str, item: VisitIn, request: Request):
     except ValueError as exc:
         raise HTTPException(429, str(exc))
     return {"status": "sent"}
+
+@app.post("/visit/action")
+def visit_action(item: VisitActionIn, request: Request, response: Response):
+    from app.visitors import drop_action
+    visitor_id = visitor_identity(request, response)
+    try:
+        return drop_action(visitor_id, item.spot_id, item.action)
+    except ValueError as exc:
+        raise HTTPException(429, str(exc))
 
 # Public, read-only visitor endpoints. Sensitive owner records are not exposed.
 @app.get("/api/v1/now")
@@ -451,6 +489,12 @@ def public_feed(limit: int = 20):
 def public_kept_notes(limit: int = 30):
     from app.visitors import kept_notes
     return kept_notes(limit)
+
+@app.get("/api/v1/visitor/actions")
+def public_visitor_actions(request: Request, response: Response, limit: int = 30):
+    from app.visitors import visitor_actions
+    visitor_id = visitor_identity(request, response)
+    return visitor_actions(visitor_id, limit)
 
 @app.get("/api/v1/mind")
 def public_mind():
