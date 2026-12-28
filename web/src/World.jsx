@@ -106,10 +106,10 @@ export default function World({world}){
   // Pastel menu board, pendant lights, window trim and little plants.
   const menu=box(diner,29,2.75,-48.65,3.2,1.05,.08,"#f7edda",dither(mat("#f7edda")));ink(menu);
   for(let i=0;i<4;i++)box(diner,28.1+i*.58,2.78,-48.58,.24,.48,.035,["#d58f82","#79aaa4","#f2c47e","#8e83a9"][i],dither(mat(["#d58f82","#79aaa4","#f2c47e","#8e83a9"][i])));
-  for(const x of[26.2,31.8]){box(diner,x,3.15,-43,.07,.8,.07,"#514650");const lamp=box(diner,x,2.72,-43,.62,.24,.62,"#f2b05e",dither(mat("#f2b05e")));ink(lamp)}
+  const dinerLamps=[];for(const x of[26.2,31.8]){box(diner,x,3.15,-43,.07,.8,.07,"#514650");const lamp=box(diner,x,2.72,-43,.62,.24,.62,"#f2b05e",dither(mat("#f2b05e")));ink(lamp);dinerLamps.push(lamp)}
   const plant=box(diner,24.8,.55,-39.2,.55,.9,.55,"#78917c",dither(mat("#78917c")));ink(plant);solid(24.45,25.15,-39.55,-38.85);
   // Diner interior outlines and a warm pool of light.
-  const dinerLight=new THREE.PointLight("#ffd39b",1.8,15,2);dinerLight.position.set(29,3.1,-43);scene.add(dinerLight);
+  const dinerLight=new THREE.PointLight("#ffd39b",0,15,2);dinerLight.position.set(29,3.1,-43);scene.add(dinerLight);
   // shopfronts, street furniture and vegetation
   const colors=[["CORNER SHOP","#c58c70","#e8bd82","brick"],["CAFÉ","#b4b99a","#d58f70","siding"],["ART STUDIO","#a8b8b2","#e7bd78","brick"],["FLOWER SHOP","#d0a6a0","#91a77c","siding"]];
   let idx=0;for(let z=2;z>-90;z-=15){const a=colors[idx++%colors.length];const leftShop=shop(scene,-11.1+(idx%2)*.65,z,a[0],a[1],a[2],a[3]);leftShop.scale.set(1+(idx%3)*.06,1+(idx%2)*.08,1);
@@ -136,7 +136,7 @@ export default function World({world}){
   const move=e=>{if(!dragging)return;yaw-=(e.clientX-lastX)*.003;pitch=THREE.MathUtils.clamp(pitch-(e.clientY-lastY)*.003,-1.4835,1.4835);lastX=e.clientX;lastY=e.clientY};
   const up=()=>dragging=false;const kd=e=>{const k=e.key.toLowerCase();keys.add(k);if(["arrowup","arrowdown","arrowleft","arrowright"," "].includes(k))e.preventDefault();if(["w","a","s","d","arrowup","arrowdown","arrowleft","arrowright"].includes(k)&&!hasMoved){hasMoved=true;el.classList.add("has-moved")}};const ku=e=>keys.delete(e.key.toLowerCase());
   renderer.domElement.addEventListener("pointerdown",down);renderer.domElement.addEventListener("pointermove",move);renderer.domElement.addEventListener("pointerup",up);renderer.domElement.addEventListener("pointercancel",up);window.addEventListener("keydown",kd);window.addEventListener("keyup",ku);
-  let frame;const clock=new THREE.Clock();const draw=()=>{frame=requestAnimationFrame(draw);const dt=Math.min(clock.getDelta(),.05);camera.rotation.order="YXZ";camera.rotation.y=yaw;camera.rotation.x=pitch;
+  let frame;const clock=new THREE.Clock();const draw=()=>{frame=requestAnimationFrame(draw);const dt=Math.min(clock.getDelta(),.05);const dinerDistance=Math.hypot(camera.position.x-27.7,camera.position.z+44.55);dinerLight.intensity=THREE.MathUtils.damp(dinerLight.intensity,dinerDistance<5?1.8:0,4,dt);for(let i=0;i<dinerLamps.length;i++)dinerLamps[i].rotation.z=Math.sin(clock.elapsedTime*1.25+i*.8)*.025;camera.rotation.order="YXZ";camera.rotation.y=yaw;camera.rotation.x=pitch;
    const f=(keys.has("w")||keys.has("arrowup")?1:0)-(keys.has("s")||keys.has("arrowdown")?1:0);const s=(keys.has("d")||keys.has("arrowright")?1:0)-(keys.has("a")||keys.has("arrowleft")?1:0);
    camera.getWorldDirection(forwardVec);forwardVec.y=0;if(forwardVec.lengthSq()>0)forwardVec.normalize();rightVec.crossVectors(forwardVec,camera.up).normalize();moveVec.set(0,0,0).addScaledVector(forwardVec,f).addScaledVector(rightVec,s);
    if(moveVec.lengthSq()>0){moveVec.normalize().multiplyScalar(5*dt);camera.position.z=THREE.MathUtils.clamp(camera.position.z+moveVec.z,-88,8);const plazaAccess=camera.position.z<-35&&camera.position.z>-51;camera.position.x=THREE.MathUtils.clamp(camera.position.x+moveVec.x,-9.5,plazaAccess?49:9.5)}
