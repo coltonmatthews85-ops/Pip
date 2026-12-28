@@ -69,6 +69,7 @@ def init_db():
         c.execute("CREATE TABLE IF NOT EXISTS goals (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'active', created_at TEXT NOT NULL)")
         c.execute("CREATE TABLE IF NOT EXISTS projects (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'idea', created_at TEXT NOT NULL)")
         c.execute("CREATE TABLE IF NOT EXISTS world_objects (id TEXT PRIMARY KEY, label TEXT NOT NULL, kind TEXT NOT NULL, x REAL NOT NULL, z REAL NOT NULL, created_at TEXT NOT NULL)")
+        c.execute("CREATE TABLE IF NOT EXISTS inventory_items (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, quantity INTEGER NOT NULL DEFAULT 1, source TEXT NOT NULL, created_at TEXT NOT NULL)")
         c.execute("CREATE TABLE IF NOT EXISTS wallet_transactions (id INTEGER PRIMARY KEY AUTOINCREMENT, amount INTEGER NOT NULL, reason TEXT NOT NULL, created_at TEXT NOT NULL)")
         c.execute("CREATE TABLE IF NOT EXISTS email_drafts (id INTEGER PRIMARY KEY AUTOINCREMENT, recipient TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft', created_at TEXT NOT NULL)")
         c.execute("CREATE TABLE IF NOT EXISTS approvals (id INTEGER PRIMARY KEY AUTOINCREMENT, action_type TEXT NOT NULL, description TEXT NOT NULL, payload TEXT NOT NULL DEFAULT '{}', status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL, decided_at TEXT)")
@@ -302,7 +303,9 @@ def world():
         live={r["key"]:r["value"] for r in c.execute("SELECT key,value FROM state WHERE key IN ('thought','doing','joy','food','care','wonder')")}
     if "Email" in live.get("doing",""):
         live["thought"]=""  # keep mail private from watchers
-    return {"name":"Pip's Meadow","objects":objects,"position":position,"live":live,"builds":builds}
+    with connect() as c:
+        inventory=[dict(r) for r in c.execute("SELECT id,name,quantity,source,created_at FROM inventory_items ORDER BY id DESC LIMIT 50")]
+    return {"name":"Pip's Meadow","objects":objects,"position":position,"live":live,"builds":builds,"inventory":inventory}
 
 @app.post("/world/position")
 def save_world_position(item: WorldPositionIn):
