@@ -171,7 +171,7 @@ def health():
 
 @app.get("/auth/status")
 def auth_status():
-    return {"required":bool(ADMIN_PASSWORD) or ENV=="production","session_cookie":COOKIE_NAME}
+    return {"required":(bool(ADMIN_PASSWORD) or ENV=="production") and os.getenv("PIP_PUBLIC_VIEW") != "true","public_view":os.getenv("PIP_PUBLIC_VIEW") == "true","session_cookie":COOKIE_NAME}
 
 @app.post("/auth/login")
 def login(item: LoginIn, request: Request, response: Response):
