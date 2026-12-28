@@ -19,7 +19,7 @@ def pip_time(db) -> dict:
         born = time.time()
         _set(db, "born", born)
     hours = (time.time() - born) * SPEED / 3600 + 8  # he first wakes at 8
-    return {"day": int(hours // 24) + 1, "hour": int(hours % 24)}
+    return {"day": int(hours // 24) + 1, "hour": int(hours % 24), "minute": int((hours % 1) * 60)}
 
 def rested(db) -> float:
     """100 just after sleep, 0 after a full waking day."""
