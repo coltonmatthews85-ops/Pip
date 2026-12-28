@@ -43,7 +43,8 @@ def feel(db, kind: str):
     energy = clamp(30 if kind in {"rest", "sleep"} else _get(db, "energy", 50) + (10 if fresh else -5))
     wonder = clamp(wonder + (25 if kind == "stargaze" else 0))
     joy = clamp(joy + (25 if kind == "listen" else 0))
-    for key, value in {"wonder": wonder, "joy": joy, "energy": energy, "mood": mood([wonder, joy, _get(db, "food", 80), rested(db)], _get(db, "care", 50)),
+    calm = clamp(_get(db, "calm", 65) + (8 if kind in {"rest", "sleep"} else (-2 if kind in {"make", "build", "run", "explore"} else 1)))
+    for key, value in {"wonder": wonder, "joy": joy, "energy": energy, "calm": calm, "mood": mood([wonder, joy, _get(db, "food", 80), rested(db)], _get(db, "care", 50)),
                        "recent": (recent + [kind])[-5:],
                        "since_sleep": 0 if kind == "sleep" else _get(db, "since_sleep", 0) + 1}.items():
         _set(db, key, value)
