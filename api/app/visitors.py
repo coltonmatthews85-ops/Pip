@@ -41,5 +41,8 @@ def judge(db, gift_id, keep: bool) -> str:
     if not row:
         raise ValueError("There is no such gift.")
     db.execute("UPDATE visits SET status=? WHERE id=?", ("kept" if keep else "declined", gift_id))
+    if keep:
+        db.execute("CREATE TABLE IF NOT EXISTS inventory_items (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, quantity INTEGER NOT NULL DEFAULT 1, source TEXT NOT NULL, created_at TEXT NOT NULL)")
+        db.execute("INSERT INTO inventory_items(name,quantity,source,created_at) VALUES(?,1,?,?)", (row["text"], "visitor offering", stamp()))
     db.execute("INSERT OR REPLACE INTO state(key,value) VALUES('care','100')")
     return f"Pip {'kept' if keep else 'passed on'} a {row['text']}"
