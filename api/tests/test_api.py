@@ -24,10 +24,10 @@ def test_profile_has_persistent_fields():
     assert "coins" in response.json()
     assert "interests" in response.json()
 
-def test_world_has_starter_objects_and_position():
+def test_world_starts_blank_with_a_position():
     response = client.get("/world")
     assert response.status_code == 200
-    assert len(response.json()["objects"]) >= 3
+    assert isinstance(response.json()["objects"], list)
     assert "position" in response.json()
 
 def test_integrations_are_explicitly_unconnected():

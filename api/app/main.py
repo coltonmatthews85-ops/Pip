@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from pathlib import Path
 import hmac
+import json
 import os
 import sqlite3
 import time
@@ -29,6 +30,9 @@ login_attempts = defaultdict(deque)
 
 if ENV == "production" and (not ADMIN_PASSWORD or len(ADMIN_PASSWORD) < 14 or "replace" in ADMIN_PASSWORD.lower() or "change" in ADMIN_PASSWORD.lower() or SESSION_SECRET == "local-development-only-change-me" or len(SESSION_SECRET) < 32 or "replace" in SESSION_SECRET.lower() or "change" in SESSION_SECRET.lower()):
     raise RuntimeError("Production requires PIP_ADMIN_PASSWORD (14+ characters) and a unique PIP_SESSION_SECRET (32+ characters).")
+
+if os.getenv("PIP_PUBLIC_VIEW") == "true" and not ADMIN_PASSWORD:
+    raise RuntimeError("Set PIP_ADMIN_PASSWORD before letting the public watch.")
 
 app = FastAPI(title="Pip API", version="0.3.0")
 app.add_middleware(
@@ -75,7 +79,7 @@ def init_db():
         c.execute("INSERT OR IGNORE INTO state VALUES ('coins','100')")
         c.execute("INSERT OR IGNORE INTO state VALUES ('pip_x','0')")
         c.execute("INSERT OR IGNORE INTO state VALUES ('pip_z','2')")
-        defaults = [("cottage","Little cottage","cottage",-4,-4),("oak","Old oak","tree",-8,1),("pond","Quiet pond","pond",6,-2)]
+        defaults = [("food","Berry bush","food",-6,4),("bed","Leaf bed","bed",5,5),("telescope","Old telescope","telescope",-7,-6),("radio","Little radio","radio",7,-4)]
         for obj in defaults:
             c.execute("INSERT OR IGNORE INTO world_objects(id,label,kind,x,z,created_at) VALUES(?,?,?,?,?,?)", (*obj, now()))
         starter_items = [("Leaf badge","A tiny badge Pip found in the meadow.",10),("Cottage lantern","A warm little light for Pip's cottage.",20),("Travel satchel","A small bag for meadow explorations.",15)]
@@ -101,7 +105,9 @@ async def require_dashboard_session(request: Request, call_next):
     public_paths = {"/health", "/auth/status", "/auth/login"}
     if request.method == "OPTIONS" or request.url.path in public_paths or request.url.path.startswith("/docs") or request.url.path in {"/openapi.json", "/redoc"}:
         return await call_next(request)
-    if not authenticated(request):
+    watching = os.getenv("PIP_PUBLIC_VIEW") == "true" and request.method == "GET" and request.url.path == "/world"
+    visiting = os.getenv("PIP_PUBLIC_VIEW") == "true" and request.method == "POST" and request.url.path in {"/visit/message", "/visit/gift"}
+    if not visiting and not watching and not authenticated(request):
         return Response('{"detail":"Sign in to Pip first."}', status_code=401, media_type="application/json")
     return await call_next(request)
 
@@ -288,7 +294,14 @@ def world():
     with connect() as c:
         objects=[dict(r) for r in c.execute("SELECT id,label,kind,x,z FROM world_objects ORDER BY created_at")]
         position={"x":float(c.execute("SELECT value FROM state WHERE key='pip_x'").fetchone()[0]),"z":float(c.execute("SELECT value FROM state WHERE key='pip_z'").fetchone()[0])}
-    return {"name":"Pip's Meadow","objects":objects,"position":position}
+    with connect() as c:
+        from app.world import listing
+        builds=listing(c)
+    with connect() as c:
+        live={r["key"]:r["value"] for r in c.execute("SELECT key,value FROM state WHERE key IN ('thought','doing','joy','food','care','wonder')")}
+    if "Email" in live.get("doing",""):
+        live["thought"]=""  # keep mail private from watchers
+    return {"name":"Pip's Meadow","objects":objects,"position":position,"live":live,"builds":builds}
 
 @app.post("/world/position")
 def save_world_position(item: WorldPositionIn):
@@ -351,7 +364,7 @@ def create_shop_order(item: ShopOrderIn):
 def integrations():
     return [
         {"id":"github","name":"GitHub","status":"not_connected","capabilities":["create sandbox repositories","work on branches","submit changes for approval"],"approval_required":["publishing changes","changing protected branches"]},
-        {"id":"email","name":"Email","status":"drafts_only","capabilities":["save email drafts"],"approval_required":["sending any email"]},
+        {"id":"email","name":"Email","status":"needs_setup","capabilities":["email the owner","save drafts"],"approval_required":["email to anyone else"]},
         {"id":"web","name":"Public web research","status":"not_connected","capabilities":["search public information"],"approval_required":["accounts","downloads","posting","purchases"]},
         {"id":"social","name":"Social publishing","status":"not_connected","capabilities":["prepare post drafts"],"approval_required":["publishing posts"]},
         {"id":"economy","name":"Real-world payments","status":"disabled","capabilities":["none"],"approval_required":["all financial activity"]}
@@ -393,3 +406,52 @@ def decide_approval(approval_id: int, decision: str):
         if row["status"]!="pending": raise HTTPException(409,"This request has already been decided")
         c.execute("UPDATE approvals SET status=?,decided_at=? WHERE id=?",(decision,stamp,approval_id))
     return {"id":approval_id,"status":decision,"decided_at":stamp,"executed":False,"note":"This records a decision only; no external action is executed."}
+
+
+class SendIn(BaseModel):
+    recipient: str
+
+@app.post("/email/drafts/{draft_id}/send")
+def send_draft(draft_id: int, item: SendIn):
+    from app.mail import deliver
+    if not os.getenv("PIP_ADMIN_PASSWORD"):
+        raise HTTPException(403, "Set a dashboard password before sending email.")
+    with connect() as c:
+        row=c.execute("SELECT recipient FROM email_drafts WHERE id=?",(draft_id,)).fetchone()
+    if not row or row["recipient"] != item.recipient:
+        raise HTTPException(404, "Draft not found.")
+    try:
+        return {"status": deliver(draft_id)}
+    except ValueError as exc:
+        raise HTTPException(409, str(exc))
+
+@app.get("/diary")
+def diary():
+    from fastapi.responses import HTMLResponse
+    from app.diary import diary_html
+    from app.mind import DATA_DIR as data_dir
+    return HTMLResponse(diary_html(data_dir))
+
+@app.get("/pages/{name}")
+def pip_page(name: str):
+    from fastapi.responses import HTMLResponse
+    from app.diary import newest_pages, SANDBOX
+    from app.mind import DATA_DIR as data_dir
+    path = newest_pages(data_dir).get(name)
+    if not path:
+        raise HTTPException(404, "Pip has no page by that name.")
+    return HTMLResponse(path.read_text(encoding="utf-8"), headers={"Content-Security-Policy": SANDBOX, "X-Content-Type-Options": "nosniff"})
+
+class VisitIn(BaseModel):
+    text: str = Field(min_length=1, max_length=300)
+
+@app.post("/visit/{kind}")
+def visit(kind: str, item: VisitIn, request: Request):
+    from app.visitors import drop
+    if kind not in {"message", "gift"}:
+        raise HTTPException(404, "Not found.")
+    try:
+        drop(request.client.host if request.client else "?", kind, item.text)
+    except ValueError as exc:
+        raise HTTPException(429, str(exc))
+    return {"status": "sent"}

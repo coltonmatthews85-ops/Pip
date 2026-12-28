@@ -1,1 +1,0 @@
-import React from "react"; import {createRoot} from "react-dom/client"; import App from "./App.jsx"; import "./style.css"; import World from "./World.jsx"; import VisitBox from "./VisitBox.jsx"; const watching=new URLSearchParams(location.search).has("watch"); createRoot(document.getElementById("root")).render(watching?<><World/><VisitBox/></>:<App/>);
