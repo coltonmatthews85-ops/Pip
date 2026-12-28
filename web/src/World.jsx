@@ -3,6 +3,13 @@ import * as THREE from "three";
 import {createPipDragon} from "./PipDragon.js";
 const API=import.meta.env.VITE_PIP_API||"";
 const INK="#2a2338";
+function asphaltTexture(){
+ const c=document.createElement("canvas");c.width=512;c.height=512;const x=c.getContext("2d");x.fillStyle="#77777a";x.fillRect(0,0,512,512);
+ let seed=173;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
+ for(let i=0;i<18000;i++){const v=rand()>.5?255:25;x.fillStyle=`rgba(${v},${v},${v},${rand()*.12})`;const s=.4+rand()*1.8;x.fillRect(rand()*512,rand()*512,s,s)}
+ x.strokeStyle="#4d4c50";x.globalAlpha=.28;x.lineWidth=1.5;for(let i=0;i<12;i++){const sx=rand()*512,sy=rand()*512;x.beginPath();x.moveTo(sx,sy);x.lineTo(sx+rand()*24-12,sy+rand()*18);x.lineTo(sx+rand()*36-18,sy+rand()*36);x.stroke()}x.globalAlpha=1;
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(2,14);t.anisotropy=8;return t;
+}
 function mat(color,roughness=1){return new THREE.MeshStandardMaterial({color,roughness,flatShading:true})}
 function box(g,x,y,z,w,h,d,color,material){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material||mat(color));m.position.set(x,y,z);g.add(m);return m}
 function dither(material){
@@ -50,6 +57,7 @@ function shop(scene,x,z,name,base,accent,kind){
  // poster and wall lamp
  box(g,x+2.35,3.15,z-1.4,.52,.8,.08,"#e9d7b8");box(g,x+2.35,3.15,z-1.46,.38,.12,.03,accent);
  box(g,x-2.5,3.25,z-1.48,.16,.38,.16,"#f2b05e");
+ return g;
 }
 function vending(scene,x,z,color){
  box(scene,x,1.12,z,.95,2.24,.8,"#46545d");box(scene,x,1.2,z-.42,.7,1.38,.05,color);
@@ -61,19 +69,24 @@ function wire(scene,a,b,c){const curve=new THREE.QuadraticBezierCurve3(new THREE
 export default function World({world}){
  const host=useRef(null);
  useEffect(()=>{
-  const el=host.current,scene=new THREE.Scene();scene.background=new THREE.Color("#a9c5d2");scene.fog=new THREE.Fog("#a9c5d2",38,105);
+  const el=host.current,scene=new THREE.Scene();scene.background=new THREE.Color("#a9c5d2");scene.fog=new THREE.FogExp2("#a9c5d2",.012);
   const camera=new THREE.PerspectiveCamera(72,1,.1,180);camera.position.set(0,1.62,9);let yaw=0,pitch=0;
   const renderer=new THREE.WebGLRenderer({antialias:false,alpha:false});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.outputColorSpace=THREE.SRGBColorSpace;el.appendChild(renderer.domElement);
   scene.add(new THREE.HemisphereLight("#f7ead7","#66727a",2));const sun=new THREE.DirectionalLight("#ffe2b8",2.1);sun.position.set(-8,15,6);scene.add(sun);
-  // paved street, sidewalks, curbs and crosswalks
+  // Paved street with a tiled asphalt surface, gutters and only two crosswalks.
   box(scene,0,-.22,-43,16,.4,110,"#77777a");box(scene,-10,-.12,-43,4,.2,110,"#c3b9a9");box(scene,10,-.12,-43,4,.2,110,"#c3b9a9");
-  box(scene,0,-.02,-43,16,.08,110,"#77777a");
+  const asphalt=new THREE.Mesh(new THREE.PlaneGeometry(16,110),new THREE.MeshStandardMaterial({map:asphaltTexture(),roughness:1}));asphalt.rotation.x=-Math.PI/2;asphalt.position.set(0,-.165,-43);scene.add(asphalt);
   for(const x of[-8.05,8.05])box(scene,x,.02,-43,.18,.18,110,"#e4d5b9");
-  for(let z=-3;z>-95;z-=13)for(let x=-5.5;x<=5.5;x+=2.2)box(scene,x,.03,z,1.45,.035,3.4,"#e5d9c5");
+  for(const z of[-5,-57])for(let x=-6.2;x<=6.2;x+=2.05)box(scene,x,.035,z,1.35,.045,3.1,"#e5d9c5");
+  // A side-street/plaza opening breaks the long corridor on the east side.
+  box(scene,29,-.17,-43,42,.38,16,"#858184");
+  const plaza=new THREE.Mesh(new THREE.PlaneGeometry(42,16),new THREE.MeshStandardMaterial({map:asphaltTexture(),roughness:1}));plaza.rotation.x=-Math.PI/2;plaza.position.set(29,.025,-43);scene.add(plaza);
+  box(scene,29,-.08,-34.8,42,.18,.35,"#c3b9a9");box(scene,29,-.08,-51.2,42,.18,.35,"#c3b9a9");
   // shopfronts, street furniture and vegetation
   const colors=[["CORNER SHOP","#c58c70","#e8bd82","brick"],["CAFÉ","#b4b99a","#d58f70","siding"],["ART STUDIO","#a8b8b2","#e7bd78","brick"],["FLOWER SHOP","#d0a6a0","#91a77c","siding"]];
-  let idx=0;for(let z=2;z>-90;z-=15){const a=colors[idx++%colors.length];shop(scene,-11.1,z,a[0],a[1],a[2],a[3]);const b=colors[(idx+1)%colors.length];shop(scene,11.1,z-7,b[0],b[1],b[2],b[3]);
-   vending(scene,-7.1,z-4,idx%2?"#d98262":"#8ba5a0");vending(scene,7.1,z-10,"#d6a65f");
+  let idx=0;for(let z=2;z>-90;z-=15){const a=colors[idx++%colors.length];const leftShop=shop(scene,-11.1+(idx%2)*.65,z,a[0],a[1],a[2],a[3]);leftShop.scale.set(1+(idx%3)*.06,1+(idx%2)*.08,1);
+   const b=colors[(idx+1)%colors.length];if(!(z<-30&&z>-60)){const rightShop=shop(scene,11.1-(idx%2)*.55,z-7,b[0],b[1],b[2],b[3]);rightShop.scale.set(1+(idx%2)*.1,1+(idx%3)*.05,1)}
+   vending(scene,-7.1+(idx%2)*.5,z-4,idx%2?"#d98262":"#8ba5a0");if(!(z<-30&&z>-60))vending(scene,7.1-(idx%2)*.6,z-10,"#d6a65f");
    for(const side of[-1,1]){const px=side*8.7,pz=z-5;box(scene,px,.55,pz,.72,1.1,.72,side<0?"#78917c":"#789da0");box(scene,px,.12,pz,.78,.2,.78,"#514650");box(scene,px,.99,pz,.78,.12,.78,"#514650");
     // street lamp
     box(scene,side*9.1,2.2,z-1,.12,4.4,.12,"#4c4149");box(scene,side*9.1,4.35,z-1,.8,.12,.12,"#4c4149");box(scene,side*8.75,4.25,z-1,.42,.22,.32,"#f2d6a2");
@@ -88,13 +101,19 @@ export default function World({world}){
   const pip=createPipDragon();pip.root.position.set(0,0,-8);scene.add(pip.root);const goal=new THREE.Vector3(0,0,-8);
   const bubble=document.createElement("div");bubble.className="pip-world-bubble";bubble.textContent="Pip is exploring";el.appendChild(bubble);
   let live=true;const load=()=>{if(!API)return;fetch(API+"/world",{credentials:"include"}).then(r=>r.ok?r.json():null).then(d=>{if(!live||!d)return;if(d.position)goal.set(d.position.x,0,-Math.max(4,Math.abs(d.position.z)));bubble.textContent=d.live?.doing||d.live?.activity||"Pip is here"}).catch(()=>{})};load();const poll=setInterval(load,8000);
-  const keys=new Set();let dragging=false,lastX=0,lastY=0,hasMoved=false;
+  const keys=new Set();let dragging=false,lastX=0,lastY=0,hasMoved=false,lastMapUpdate=0;
+  const forwardVec=new THREE.Vector3(),rightVec=new THREE.Vector3(),moveVec=new THREE.Vector3();
+  const landmarks=[{id:"corner-shop",label:"Corner Shop",x:-11.1,z:2},{id:"cafe",label:"Café",x:11.1,z:-20},{id:"art-studio",label:"Art Studio",x:-11.1,z:-28},{id:"flower-shop",label:"Flower Shop",x:11.1,z:-65}];
   const down=e=>{if(e.button!==0)return;dragging=true;lastX=e.clientX;lastY=e.clientY;renderer.domElement.setPointerCapture(e.pointerId)};
-  const move=e=>{if(!dragging)return;yaw-=(e.clientX-lastX)*.004;pitch=THREE.MathUtils.clamp(pitch-(e.clientY-lastY)*.003,-.65,.65);lastX=e.clientX;lastY=e.clientY};
+  const move=e=>{if(!dragging)return;yaw-=(e.clientX-lastX)*.003;pitch=THREE.MathUtils.clamp(pitch-(e.clientY-lastY)*.003,-1.4835,1.4835);lastX=e.clientX;lastY=e.clientY};
   const up=()=>dragging=false;const kd=e=>{const k=e.key.toLowerCase();keys.add(k);if(["arrowup","arrowdown","arrowleft","arrowright"," "].includes(k))e.preventDefault();if(["w","a","s","d","arrowup","arrowdown","arrowleft","arrowright"].includes(k)&&!hasMoved){hasMoved=true;el.classList.add("has-moved")}};const ku=e=>keys.delete(e.key.toLowerCase());
   renderer.domElement.addEventListener("pointerdown",down);renderer.domElement.addEventListener("pointermove",move);renderer.domElement.addEventListener("pointerup",up);renderer.domElement.addEventListener("pointercancel",up);window.addEventListener("keydown",kd);window.addEventListener("keyup",ku);
-  let frame;const clock=new THREE.Clock();const draw=()=>{frame=requestAnimationFrame(draw);const dt=Math.min(clock.getDelta(),.05);const forward=(keys.has("w")||keys.has("arrowup")?1:0)-(keys.has("s")||keys.has("arrowdown")?1:0);const side=(keys.has("d")||keys.has("arrowright")?1:0)-(keys.has("a")||keys.has("arrowleft")?1:0);camera.position.x=THREE.MathUtils.clamp(camera.position.x+(side*Math.cos(yaw)-forward*Math.sin(yaw))*dt*5,-9.5,9.5);camera.position.z=THREE.MathUtils.clamp(camera.position.z+(-forward*Math.cos(yaw)-side*Math.sin(yaw))*dt*5,-88,8);camera.rotation.order="YXZ";camera.rotation.y=yaw;camera.rotation.x=pitch;
+  let frame;const clock=new THREE.Clock();const draw=()=>{frame=requestAnimationFrame(draw);const dt=Math.min(clock.getDelta(),.05);camera.rotation.order="YXZ";camera.rotation.y=yaw;camera.rotation.x=pitch;
+   const f=(keys.has("w")||keys.has("arrowup")?1:0)-(keys.has("s")||keys.has("arrowdown")?1:0);const s=(keys.has("d")||keys.has("arrowright")?1:0)-(keys.has("a")||keys.has("arrowleft")?1:0);
+   camera.getWorldDirection(forwardVec);forwardVec.y=0;if(forwardVec.lengthSq()>0)forwardVec.normalize();rightVec.crossVectors(forwardVec,camera.up).normalize();moveVec.set(0,0,0).addScaledVector(forwardVec,f).addScaledVector(rightVec,s);
+   if(moveVec.lengthSq()>0){moveVec.normalize().multiplyScalar(5*dt);camera.position.x=THREE.MathUtils.clamp(camera.position.x+moveVec.x,-9.5,9.5);camera.position.z=THREE.MathUtils.clamp(camera.position.z+moveVec.z,-88,8)}
    const dx=goal.x-pip.root.position.x,dz=goal.z-pip.root.position.z,gap=Math.hypot(dx,dz),moving=gap>.15;if(moving){const step=Math.min(gap,dt*1.2);pip.root.position.x+=dx/gap*step;pip.root.position.z+=dz/gap*step;pip.root.rotation.y=Math.atan2(dx,dz)+Math.PI}pip.update(clock.elapsedTime,moving);
+   if(clock.elapsedTime-lastMapUpdate>.1){lastMapUpdate=clock.elapsedTime;window.dispatchEvent(new CustomEvent("pip-world-position",{detail:{player:{x:camera.position.x,z:camera.position.z,yaw},pip:{x:pip.root.position.x,z:pip.root.position.z},landmarks}}))}
    const p=pip.root.position.clone();p.y+=2.8;p.project(camera);bubble.style.left=((p.x+1)/2*el.clientWidth)+"px";bubble.style.top=((1-p.y)/2*el.clientHeight)+"px";bubble.style.display=p.z<1?"block":"none";renderer.render(scene,camera)};
   const resize=()=>{const w=el.clientWidth,h=el.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false)};const ro=new ResizeObserver(resize);ro.observe(el);resize();draw();
   return()=>{live=false;clearInterval(poll);cancelAnimationFrame(frame);ro.disconnect();renderer.domElement.removeEventListener("pointerdown",down);renderer.domElement.removeEventListener("pointermove",move);renderer.domElement.removeEventListener("pointerup",up);renderer.domElement.removeEventListener("pointercancel",up);window.removeEventListener("keydown",kd);window.removeEventListener("keyup",ku);bubble.remove();renderer.dispose();el.removeChild(renderer.domElement)}
