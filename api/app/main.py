@@ -391,6 +391,8 @@ def visit(kind: str, item: VisitIn, request: Request):
         raise HTTPException(404, "Not found.")
     try:
         image_data = item.image_data or ""
+        if image_data and os.getenv("PIP_PUBLIC_UPLOADS_ENABLED") != "true":
+            raise HTTPException(403, "Picture offerings are paused until the public upload safety review is complete.")
         if image_data:
             import base64, re
             match = re.fullmatch(r"data:image/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)", image_data)
@@ -434,7 +436,7 @@ def public_now():
             "thought": state.get("thought", "")[:180], "feeling": state.get("mood", "calm"), "needs": needs,
             "clock": {"day": clock["day"], "hour": clock["hour"], "minute": clock["minute"]},
             "position": position, "project": dict(project) if project else None, "sandbox": sandbox,
-            "startedAt": state.get("action_started_at"), "durationMs": int(state.get("action_duration_ms", "300000"))}
+            "startedAt": state.get("action_started_at"), "durationMs": int(state.get("action_duration_ms", "300000")),\n            "features": {"picture_offerings_enabled": os.getenv("PIP_PUBLIC_UPLOADS_ENABLED") == "true"}}
 
 @app.get("/api/v1/feed")
 def public_feed(limit: int = 20):
