@@ -15,17 +15,13 @@ function box(g,x,y,z,w,h,d,color,material){const m=new THREE.Mesh(new THREE.BoxG
 function ink(mesh,thresholdAngle=22){const edges=new THREE.EdgesGeometry(mesh.geometry,thresholdAngle);const line=new THREE.LineSegments(edges,new THREE.LineBasicMaterial({color:INK,transparent:true,opacity:.92}));line.renderOrder=3;mesh.add(line);return mesh}
 function dither(material){
  material.onBeforeCompile=shader=>{
-  shader.fragmentShader=shader.fragmentShader.replace("#include <opaque_fragment>",`#include <opaque_fragment>
-    float bayer[16]; bayer[0]=0.0;bayer[1]=8.0;bayer[2]=2.0;bayer[3]=10.0;
-    bayer[4]=12.0;bayer[5]=4.0;bayer[6]=14.0;bayer[7]=6.0;
-    bayer[8]=3.0;bayer[9]=11.0;bayer[10]=1.0;bayer[11]=9.0;
-    bayer[12]=15.0;bayer[13]=7.0;bayer[14]=13.0;bayer[15]=5.0;
+  shader.fragmentShader=shader.fragmentShader.replace("#include <dithering_fragment>",`#include <dithering_fragment>
     vec2 cell=mod(floor(gl_FragCoord.xy),4.0);
-    float threshold=(bayer[int(cell.y)*4+int(cell.x)]+0.5)/16.0-0.5;
-    vec3 stepped=floor(gl_FragColor.rgb*5.0+threshold)/5.0;
-    gl_FragColor.rgb=clamp(stepped,0.0,1.0);`);
+    float bayer=mod(cell.x*2.0+cell.y*3.0+mod(cell.x*cell.y,2.0)*4.0,16.0)/16.0;
+    float luminance=dot(gl_FragColor.rgb,vec3(0.299,0.587,0.114));
+    if(luminance<0.46&&bayer>luminance*1.65)gl_FragColor.rgb*=0.88;`);
  };
- material.customProgramCacheKey=()=>"pip-ordered-dither-v1";
+ material.customProgramCacheKey=()=>"pip-ordered-dither-safe-v2";
  material.needsUpdate=true;return material;
 }
 function facadeTexture(name,base,accent,kind){
@@ -44,20 +40,32 @@ function facadeTexture(name,base,accent,kind){
  x.fillStyle="#2a2338";x.font="bold 25px sans-serif";x.fillText(name.toUpperCase(),32,55);
  const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;return tex;
 }
-function shop(scene,x,z,name,base,accent,kind){
- const g=new THREE.Group();scene.add(g);const side=dither(mat(base)),front=dither(new THREE.MeshStandardMaterial({map:facadeTexture(name,base,accent,kind),roughness:1}));
- const mats=[side,side,dither(mat("#d5c6ae")),dither(mat("#786f69")),side,front];
- const body=new THREE.Mesh(new THREE.BoxGeometry(6,5.8,2.5),mats);body.position.set(x,2.9,z);g.add(body);
- box(g,x,5.9,z,6.35,.28,2.8,accent);
- box(g,x,6.55,z,5.7,1.1,2.4,base);
- for(const dx of[-2.3,2.3]){box(g,x+dx,6.5,z-1.28,.16,.9,.16,INK);box(g,x+dx,6.95,z-1.28,.9,.12,.16,accent)}
- box(g,x,6.1,z-1.45,3.2,.7,.12,accent);
- // wall AC units and flower boxes
- box(g,x-2.1,4.2,z-1.36,.75,.48,.42,"#9ca6a0");for(let i=0;i<4;i++)box(g,x-2.38+i*.18,4.2,z-1.59,.05,.32,.05,"#59656a");
- box(g,x+1.4,1.1,z-1.52,1.5,.22,.35,"#73534b");for(let i=0;i<5;i++)box(g,x+.85+i*.25,1.35,z-1.55,.12,.35,.12,i%2?"#829c75":"#c28b75");
- // poster and wall lamp
- box(g,x+2.35,3.15,z-1.4,.52,.8,.08,"#e9d7b8");box(g,x+2.35,3.15,z-1.46,.38,.12,.03,accent);
- box(g,x-2.5,3.25,z-1.48,.16,.38,.16,"#f2b05e");
+function shop(scene,x,z,name,base,accent,kind,colliders){
+ const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
+ const side=dither(mat(base)),trim=dither(mat(accent)),glass=new THREE.MeshStandardMaterial({color:"#9bb7b4",roughness:.25,transparent:true,opacity:.62});
+ const wall=(px,py,pz,w,h,d,m=side)=>{const o=box(g,px,py,pz,w,h,d,"#ffffff",m);ink(o);return o};
+ wall(0,2.9,1.18,6,5.8,.18);wall(-2.91,2.9,0,.18,5.8,2.5);wall(2.91,2.9,0,.18,5.8,2.5);
+ wall(-2.05,2.9,-1.18,1.9,5.8,.18);wall(2.05,2.9,-1.18,1.9,5.8,.18);wall(0,5.65,-1.18,2.2,.3,.18,trim);
+ const roof=box(g,0,5.82,0,6.05,.22,2.65,accent,trim);ink(roof);
+ const floor=box(g,0,.055,0,5.8,.1,2.35,"#e8d9c1",dither(mat("#e8d9c1")));ink(floor);
+ for(const px of[-2.05,2.05]){const pane=box(g,px,3.45,-1.29,1.55,1.8,.035,"#ffffff",glass);ink(pane);box(g,px,4.38,-1.32,1.65,.1,.08,accent);box(g,px,2.52,-1.32,1.65,.1,.08,accent)}
+ const sign=box(g,0,6.35,-1.42,3.8,.62,.16,accent,trim);ink(sign);
+ const light=new THREE.PointLight("#ffe0b5",1.05,10,2);light.position.set(0,4.4,0);g.add(light);
+ const counter=box(g,0,.68,.35,3.25,1.15,.68,"#b4a18a",dither(mat("#b4a18a")));ink(counter);
+ const counterTop=box(g,0,1.28,.35,3.4,.12,.78,"#f7edda",dither(mat("#f7edda")));ink(counterTop);
+ for(const px of[-2.25,2.25]){const shelf=box(g,px,2.05,.62,.48,2.1,.28,accent,dither(mat(accent)));ink(shelf)}
+ const lower=name.toLowerCase();
+ if(lower.includes("café")||lower.includes("cafe")){for(const px of[-1.8,1.8]){const table=box(g,px,.82,-.12,.92,.12,.78,"#d58f70",dither(mat("#d58f70")));ink(table);box(g,px,.42,-.12,.12,.72,.12,"#514650")}}
+ else if(lower.includes("flower")){for(let i=0;i<5;i++){const pot=box(g,-1.8+i*.9,.35,-.28,.32,.36,.32,"#c58c70");ink(pot);const bloom=box(g,-1.8+i*.9,.72,-.28,.2,.38,.2,i%2?"#d58f9a":"#e8bd82");ink(bloom)}}
+ else if(lower.includes("art")){for(let i=0;i<3;i++){const canvas=box(g,-1.65+i*1.65,2.55,.98,.82,.95,.08,["#e8bd82","#9bb7a4","#d58f9a"][i]);ink(canvas)}}
+ else{for(let i=0;i<3;i++){const color=["#e8bd82","#9bb7a4","#d58f9a"][i],display=box(g,-1+i,.94,-.22,.4,.45,.32,color,dither(mat(color)));ink(display)}}
+ box(g,-2.2,.98,-1.58,1.15,.22,.38,"#73534b");for(let i=0;i<5;i++)box(g,-2.62+i*.2,1.24,-1.6,.11,.32,.11,i%2?"#829c75":"#c28b75");box(g,2.65,3.3,-1.48,.16,.38,.16,"#f2b05e");
+ if(colliders){const solid=(a,b,c,d)=>colliders.push({minX:a+x,maxX:b+x,minZ:c+z,maxZ:d+z});
+  solid(-3,-2.82,-1.25,1.25);solid(2.82,3,-1.25,1.25);solid(-2.82,2.82,1.08,1.28);solid(-2.82,-1.1,-1.28,-1.08);solid(1.1,2.82,-1.28,-1.08);
+  solid(-1.7,1.7,.02,.72);solid(-2.5,-2,.48,.8);solid(2,2.5,.48,.8);
+  if(lower.includes("café")||lower.includes("cafe")){solid(-2.25,-1.35,-.55,.25);solid(1.35,2.25,-.55,.25)}
+  if(lower.includes("flower"))solid(-2,2,-.48,-.08);
+ }
  return g;
 }
 function vending(scene,x,z,color){
@@ -71,8 +79,8 @@ export default function World({world}){
  const host=useRef(null);
  useEffect(()=>{
   const el=host.current,scene=new THREE.Scene();scene.background=new THREE.Color("#a9c5d2");scene.fog=new THREE.FogExp2("#a9c5d2",.012);
-  const camera=new THREE.PerspectiveCamera(72,1,.1,180);camera.position.set(0,1.62,9);let yaw=0,pitch=0;
-  const renderer=new THREE.WebGLRenderer({antialias:false,alpha:false});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.outputColorSpace=THREE.SRGBColorSpace;el.appendChild(renderer.domElement);
+  const camera=new THREE.PerspectiveCamera(72,1,.1,180);const visitorPosition=new THREE.Vector3(0,1.62,9);camera.position.copy(visitorPosition);let yaw=0,pitch=0,cameraMode="first";
+  const renderer=new THREE.WebGLRenderer({antialias:false,alpha:false,powerPreference:"high-performance"});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.setClearColor("#a9c5d2",1);renderer.domElement.style.touchAction="none";el.appendChild(renderer.domElement);
   scene.add(new THREE.HemisphereLight("#f7ead7","#66727a",2));const sun=new THREE.DirectionalLight("#ffe2b8",2.1);sun.position.set(-8,15,6);scene.add(sun);
   // Paved street with a tiled asphalt surface, gutters and only two crosswalks.
   box(scene,0,-.22,-43,16,.4,110,"#77777a");box(scene,-10,-.12,-43,4,.2,110,"#c3b9a9");box(scene,10,-.12,-43,4,.2,110,"#c3b9a9");
@@ -112,8 +120,8 @@ export default function World({world}){
   const dinerLight=new THREE.PointLight("#ffd39b",0,15,2);dinerLight.position.set(29,3.1,-43);scene.add(dinerLight);
   // shopfronts, street furniture and vegetation
   const colors=[["CORNER SHOP","#c58c70","#e8bd82","brick"],["CAFÉ","#b4b99a","#d58f70","siding"],["ART STUDIO","#a8b8b2","#e7bd78","brick"],["FLOWER SHOP","#d0a6a0","#91a77c","siding"]];
-  let idx=0;for(let z=2;z>-90;z-=15){const a=colors[idx++%colors.length];const leftShop=shop(scene,-11.1+(idx%2)*.65,z,a[0],a[1],a[2],a[3]);leftShop.scale.set(1+(idx%3)*.06,1+(idx%2)*.08,1);
-   const b=colors[(idx+1)%colors.length];if(!(z<-30&&z>-60)){const rightShop=shop(scene,11.1-(idx%2)*.55,z-7,b[0],b[1],b[2],b[3]);rightShop.scale.set(1+(idx%2)*.1,1+(idx%3)*.05,1)}
+  let idx=0;for(let z=2;z>-90;z-=15){const a=colors[idx++%colors.length];const leftShop=shop(scene,-11.1+(idx%2)*.65,z,a[0],a[1],a[2],a[3],colliders);leftShop.scale.set(1+(idx%3)*.06,1+(idx%2)*.08,1);
+   const b=colors[(idx+1)%colors.length];if(!(z<-30&&z>-60)){const rightShop=shop(scene,11.1-(idx%2)*.55,z-7,b[0],b[1],b[2],b[3],colliders);rightShop.scale.set(1+(idx%2)*.1,1+(idx%3)*.05,1)}
    vending(scene,-7.1+(idx%2)*.5,z-4,idx%2?"#d98262":"#8ba5a0");if(!(z<-30&&z>-60))vending(scene,7.1-(idx%2)*.6,z-10,"#d6a65f");
    for(const side of[-1,1]){const px=side*8.7,pz=z-5;box(scene,px,.55,pz,.72,1.1,.72,side<0?"#78917c":"#789da0");box(scene,px,.12,pz,.78,.2,.78,"#514650");box(scene,px,.99,pz,.78,.12,.78,"#514650");
     // street lamp
@@ -126,28 +134,29 @@ export default function World({world}){
   }
   // distant rooftops and soft tree silhouettes
   for(let i=0;i<12;i++){const x=(i%2?1:-1)*(19+(i%3)*4),z=-35-Math.floor(i/2)*12,h=7+(i%4)*2;box(scene,x,h/2,z,7,h,5,["#9caeb0","#b9aa9a","#a4b5a2"][i%3]);const crown=new THREE.Mesh(new THREE.IcosahedronGeometry(2.8,1),dither(mat("#829b87")));crown.position.set(x+(i%2?2:-2),h+2,z);scene.add(crown)}
-  const pip=createPipDragon();pip.root.position.set(0,0,-8);scene.add(pip.root);const goal=new THREE.Vector3(0,0,-8);
+  const pip=createPipDragon();pip.root.position.set(0,0,-8);scene.add(pip.root);const goal=new THREE.Vector3(0,0,-8);\n  const visitor=new THREE.Group();scene.add(visitor);const visitorBody=new THREE.Mesh(new THREE.CapsuleGeometry(.3,.72,4,8),mat("#d58f70"));visitorBody.position.y=.9;visitor.add(visitorBody);const visitorHead=new THREE.Mesh(new THREE.SphereGeometry(.23,10,8),mat("#f0c9a6"));visitorHead.position.y=1.52;visitor.add(visitorHead);visitor.visible=false;
   const bubble=document.createElement("div");bubble.className="pip-world-bubble";bubble.textContent="Pip is exploring";el.appendChild(bubble);
   let live=true;const load=()=>{if(!API)return;fetch(API+"/world",{credentials:"include"}).then(r=>r.ok?r.json():null).then(d=>{if(!live||!d)return;if(d.position)goal.set(d.position.x,0,-Math.max(4,Math.abs(d.position.z)));bubble.textContent=d.live?.doing||d.live?.activity||"Pip is here"}).catch(()=>{})};load();const poll=setInterval(load,8000);
-  const keys=new Set();let dragging=false,lastX=0,lastY=0,hasMoved=false,lastMapUpdate=0;
+  const keys=new Set();let dragging=false,lastX=0,lastY=0,hasMoved=false,lastMapUpdate=0;\n  const cameraSwitch=document.createElement("button");cameraSwitch.type="button";cameraSwitch.className="camera-switch";cameraSwitch.textContent="First person · V";cameraSwitch.setAttribute("aria-label","Switch to third-person view");el.appendChild(cameraSwitch);\n  const toggleCamera=()=>{cameraMode=cameraMode==="first"?"third":"first";visitor.visible=cameraMode==="third";cameraSwitch.textContent=cameraMode==="first"?"First person · V":"Third person · V";cameraSwitch.setAttribute("aria-label",cameraMode==="first"?"Switch to third-person view":"Switch to first-person view")};\n  const onCameraClick=e=>{e.stopPropagation();toggleCamera()};cameraSwitch.addEventListener("click",onCameraClick);
   const forwardVec=new THREE.Vector3(),rightVec=new THREE.Vector3(),moveVec=new THREE.Vector3();
   const landmarks=[{id:"corner-shop",label:"Corner Shop",x:-11.1,z:2},{id:"cafe",label:"Café",x:11.1,z:-20},{id:"art-studio",label:"Art Studio",x:-11.1,z:-28},{id:"flower-shop",label:"Flower Shop",x:11.1,z:-65}];
   const down=e=>{if(e.button!==0)return;dragging=true;lastX=e.clientX;lastY=e.clientY;renderer.domElement.setPointerCapture(e.pointerId)};
   const move=e=>{if(!dragging)return;yaw-=(e.clientX-lastX)*.003;pitch=THREE.MathUtils.clamp(pitch-(e.clientY-lastY)*.003,-1.4835,1.4835);lastX=e.clientX;lastY=e.clientY};
-  const up=()=>dragging=false;const kd=e=>{const k=e.key.toLowerCase();keys.add(k);if(["arrowup","arrowdown","arrowleft","arrowright"," "].includes(k))e.preventDefault();if(["w","a","s","d","arrowup","arrowdown","arrowleft","arrowright"].includes(k)&&!hasMoved){hasMoved=true;el.classList.add("has-moved")}};const ku=e=>keys.delete(e.key.toLowerCase());
+  const up=()=>dragging=false;const kd=e=>{const k=e.key.toLowerCase();if(k==="v"){toggleCamera();return}if(["input","textarea","select"].includes(e.target?.tagName?.toLowerCase())||e.target?.isContentEditable)return;keys.add(k);if(["arrowup","arrowdown","arrowleft","arrowright"," "].includes(k))e.preventDefault();if(["w","a","s","d","arrowup","arrowdown","arrowleft","arrowright"].includes(k)&&!hasMoved){hasMoved=true;el.classList.add("has-moved")}};const ku=e=>keys.delete(e.key.toLowerCase());
   renderer.domElement.addEventListener("pointerdown",down);renderer.domElement.addEventListener("pointermove",move);renderer.domElement.addEventListener("pointerup",up);renderer.domElement.addEventListener("pointercancel",up);window.addEventListener("keydown",kd);window.addEventListener("keyup",ku);
-  let frame;const clock=new THREE.Clock();const draw=()=>{frame=requestAnimationFrame(draw);const dt=Math.min(clock.getDelta(),.05);const dinerDistance=Math.hypot(camera.position.x-27.7,camera.position.z+44.55);dinerLight.intensity=THREE.MathUtils.damp(dinerLight.intensity,dinerDistance<5?1.8:0,4,dt);for(let i=0;i<dinerLamps.length;i++)dinerLamps[i].rotation.z=Math.sin(clock.elapsedTime*1.25+i*.8)*.025;camera.rotation.order="YXZ";camera.rotation.y=yaw;camera.rotation.x=pitch;
-   const f=(keys.has("w")||keys.has("arrowup")?1:0)-(keys.has("s")||keys.has("arrowdown")?1:0);const s=(keys.has("d")||keys.has("arrowright")?1:0)-(keys.has("a")||keys.has("arrowleft")?1:0);
-   camera.getWorldDirection(forwardVec);forwardVec.y=0;if(forwardVec.lengthSq()>0)forwardVec.normalize();rightVec.crossVectors(forwardVec,camera.up).normalize();moveVec.set(0,0,0).addScaledVector(forwardVec,f).addScaledVector(rightVec,s);
-   if(moveVec.lengthSq()>0){moveVec.normalize().multiplyScalar(5*dt);camera.position.z=THREE.MathUtils.clamp(camera.position.z+moveVec.z,-88,8);const plazaAccess=camera.position.z<-35&&camera.position.z>-51;camera.position.x=THREE.MathUtils.clamp(camera.position.x+moveVec.x,-9.5,plazaAccess?49:9.5)}
-   // Circle-versus-AABB resolution on the floor plane; repeat to slide around corners.
-   const playerRadius=.42;for(let pass=0;pass<3;pass++)for(const b of colliders){const qx=THREE.MathUtils.clamp(camera.position.x,b.minX,b.maxX),qz=THREE.MathUtils.clamp(camera.position.z,b.minZ,b.maxZ),dx=camera.position.x-qx,dz=camera.position.z-qz,d2=dx*dx+dz*dz;if(d2<playerRadius*playerRadius){if(d2>.000001){const d=Math.sqrt(d2),push=(playerRadius-d)/d;camera.position.x+=dx*push;camera.position.z+=dz*push}else{const faces=[{d:camera.position.x-b.minX,x:-1,z:0},{d:b.maxX-camera.position.x,x:1,z:0},{d:camera.position.z-b.minZ,x:0,z:-1},{d:b.maxZ-camera.position.z,x:0,z:1}].sort((a,b)=>a.d-b.d);const face=faces[0],push=face.d+playerRadius;camera.position.x+=face.x*push;camera.position.z+=face.z*push}}}
+  let frame;const clock=new THREE.Clock();const draw=()=>{frame=requestAnimationFrame(draw);const dt=Math.min(clock.getDelta(),.05);const dinerDistance=Math.hypot(visitorPosition.x-27.7,visitorPosition.z+44.55);dinerLight.intensity=THREE.MathUtils.damp(dinerLight.intensity,dinerDistance<5?1.8:0,4,dt);for(let i=0;i<dinerLamps.length;i++)dinerLamps[i].rotation.z=Math.sin(clock.elapsedTime*1.25+i*.8)*.025;
+   const f=(keys.has("w")||keys.has("arrowup")?1:0)-(keys.has("s")||keys.has("arrowdown")?1:0);const side=(keys.has("d")||keys.has("arrowright")?1:0)-(keys.has("a")||keys.has("arrowleft")?1:0);
+   forwardVec.set(Math.sin(yaw),0,-Math.cos(yaw));rightVec.set(Math.cos(yaw),0,Math.sin(yaw));moveVec.set(0,0,0).addScaledVector(forwardVec,f).addScaledVector(rightVec,side);
+   if(moveVec.lengthSq()>0){moveVec.normalize().multiplyScalar(5*dt);visitorPosition.z=THREE.MathUtils.clamp(visitorPosition.z+moveVec.z,-98,8);const plazaAccess=visitorPosition.z<-35&&visitorPosition.z>-51;visitorPosition.x=THREE.MathUtils.clamp(visitorPosition.x+moveVec.x,-15,plazaAccess?49:15)}
+   const playerRadius=.42;for(let pass=0;pass<3;pass++)for(const b of colliders){const qx=THREE.MathUtils.clamp(visitorPosition.x,b.minX,b.maxX),qz=THREE.MathUtils.clamp(visitorPosition.z,b.minZ,b.maxZ),dx=visitorPosition.x-qx,dz=visitorPosition.z-qz,d2=dx*dx+dz*dz;if(d2<playerRadius*playerRadius){if(d2>.000001){const d=Math.sqrt(d2),push=(playerRadius-d)/d;visitorPosition.x+=dx*push;visitorPosition.z+=dz*push}else{const faces=[{d:visitorPosition.x-b.minX,x:-1,z:0},{d:b.maxX-visitorPosition.x,x:1,z:0},{d:visitorPosition.z-b.minZ,x:0,z:-1},{d:b.maxZ-visitorPosition.z,x:0,z:1}].sort((a,b)=>a.d-b.d);const face=faces[0],push=face.d+playerRadius;visitorPosition.x+=face.x*push;visitorPosition.z+=face.z*push}}}
    const dx=goal.x-pip.root.position.x,dz=goal.z-pip.root.position.z,gap=Math.hypot(dx,dz),moving=gap>.15;if(moving){const step=Math.min(gap,dt*1.2);pip.root.position.x+=dx/gap*step;pip.root.position.z+=dz/gap*step;pip.root.rotation.y=Math.atan2(dx,dz)+Math.PI}pip.update(clock.elapsedTime,moving);
-   if(clock.elapsedTime-lastMapUpdate>.1){lastMapUpdate=clock.elapsedTime;window.dispatchEvent(new CustomEvent("pip-world-position",{detail:{player:{x:camera.position.x,z:camera.position.z,yaw},pip:{x:pip.root.position.x,z:pip.root.position.z},landmarks}}))}
-   const bagNearby=Math.hypot(camera.position.x-pip.root.position.x,camera.position.z-pip.root.position.z)<=2.35?{id:"pip-bag",x:pip.root.position.x,z:pip.root.position.z,radius:2.35,title:"Pip's bag",pointLabel:"Pip",subtitle:"A little look at what Pip is carrying",tags:["his things"],dailyLimit:0}:null;const nearby=bagNearby||interactionSpots.find(spot=>Math.hypot(camera.position.x-spot.x,camera.position.z-spot.z)<=spot.radius)||null;if((nearby?.id||null)!==lastNearbyId){lastNearbyId=nearby?.id||null;window.dispatchEvent(new CustomEvent("pip-nearby-interaction",{detail:nearby}))}
+   visitor.position.set(visitorPosition.x,0,visitorPosition.z);visitor.rotation.y=yaw;
+   if(cameraMode==="first"){camera.position.copy(visitorPosition);camera.rotation.order="YXZ";camera.rotation.set(pitch,yaw,0)}else{camera.position.set(visitorPosition.x+Math.sin(yaw)*5,2.8+pitch*1.5,visitorPosition.z+Math.cos(yaw)*5);camera.lookAt(visitorPosition.x,1.25+pitch*.35,visitorPosition.z)}
+   if(clock.elapsedTime-lastMapUpdate>.1){lastMapUpdate=clock.elapsedTime;window.dispatchEvent(new CustomEvent("pip-world-position",{detail:{player:{x:visitorPosition.x,z:visitorPosition.z,yaw},pip:{x:pip.root.position.x,z:pip.root.position.z},landmarks}}))}
+   const bagNearby=Math.hypot(visitorPosition.x-pip.root.position.x,visitorPosition.z-pip.root.position.z)<=2.35?{id:"pip-bag",x:pip.root.position.x,z:pip.root.position.z,radius:2.35,title:"Pip's bag",pointLabel:"Pip",subtitle:"A little look at what Pip is carrying",tags:["his things"],dailyLimit:0}:null;const nearby=bagNearby||interactionSpots.find(spot=>Math.hypot(visitorPosition.x-spot.x,visitorPosition.z-spot.z)<=spot.radius)||null;if((nearby?.id||null)!==lastNearbyId){lastNearbyId=nearby?.id||null;window.dispatchEvent(new CustomEvent("pip-nearby-interaction",{detail:nearby}))}
    const p=pip.root.position.clone();p.y+=2.8;p.project(camera);bubble.style.left=((p.x+1)/2*el.clientWidth)+"px";bubble.style.top=((1-p.y)/2*el.clientHeight)+"px";bubble.style.display=p.z<1?"block":"none";renderer.render(scene,camera)};
   const resize=()=>{const w=el.clientWidth,h=el.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false)};const ro=new ResizeObserver(resize);ro.observe(el);resize();draw();
-  return()=>{live=false;clearInterval(poll);cancelAnimationFrame(frame);ro.disconnect();renderer.domElement.removeEventListener("pointerdown",down);renderer.domElement.removeEventListener("pointermove",move);renderer.domElement.removeEventListener("pointerup",up);renderer.domElement.removeEventListener("pointercancel",up);window.removeEventListener("keydown",kd);window.removeEventListener("keyup",ku);bubble.remove();renderer.dispose();el.removeChild(renderer.domElement)}
+  return()=>{live=false;clearInterval(poll);cancelAnimationFrame(frame);ro.disconnect();renderer.domElement.removeEventListener("pointerdown",down);renderer.domElement.removeEventListener("pointermove",move);renderer.domElement.removeEventListener("pointerup",up);renderer.domElement.removeEventListener("pointercancel",up);window.removeEventListener("keydown",kd);window.removeEventListener("keyup",ku);cameraSwitch.removeEventListener("click",onCameraClick);cameraSwitch.remove();bubble.remove();renderer.dispose();el.removeChild(renderer.domElement)}
  },[]);
  return <div className="world-full" ref={host}><div className="world-help">WASD / ARROWS TO WALK · DRAG TO LOOK</div></div>
 }
