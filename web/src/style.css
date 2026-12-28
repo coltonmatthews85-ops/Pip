@@ -216,8 +216,8 @@
 
 
 /* First-person is the default; the optional observer camera stays accessible. */
-.camera-switch{position:absolute;top:84px;right:22px;z-index:12;min-height:40px;padding:9px 14px;background:#fbf2e1;color:#2a2338;border:2px solid #2a2338;border-radius:999px;box-shadow:0 3px 0 #2a2338;font:600 11px 'DM Sans',sans-serif;letter-spacing:.02em;white-space:nowrap}
+.camera-switch{position:absolute;top:130px;left:50%;transform:translateX(-50%);z-index:12;min-height:40px;padding:9px 14px;background:#fbf2e1;color:#2a2338;border:2px solid #2a2338;border-radius:999px;box-shadow:0 3px 0 #2a2338;font:600 11px 'DM Sans',sans-serif;letter-spacing:.02em;white-space:nowrap}
 .camera-switch:hover{background:#f2e6d2}
 .camera-switch:focus-visible{outline:3px solid #f2b05e;outline-offset:3px}
-@media(max-width:800px){.camera-switch{top:111px;right:10px;min-height:36px;padding:7px 10px;font-size:10px}}
+@media(max-width:800px){.camera-switch{top:190px;left:50%;min-height:36px;padding:7px 10px;font-size:10px}}
 @media(prefers-reduced-motion:reduce){.camera-switch{transition:none}}
