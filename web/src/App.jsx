@@ -1,10 +1,10 @@
 import React,{useEffect,useState} from "react";
-import {Menu,X,Volume2,VolumeX,Sun,MessageCircle,ShoppingBag,BookOpen,CalendarDays,Mail,UserRound,MoreHorizontal,ChevronRight,ChevronLeft,Lock,Heart,Send,Settings,Brain,Globe,UserCheck,Plus} from "lucide-react";
+import {Menu,X,Volume2,VolumeX,Sun,Moon,MessageCircle,BookOpen,CalendarDays,Mail,UserRound,MoreHorizontal,ChevronRight,ChevronLeft,Lock,Heart,Send,Settings,Brain,Globe,UserCheck,Plus} from "lucide-react";
 import World from "./World.jsx";
 const API=import.meta.env.VITE_PIP_API||"";
 async function get(path){if(!API)throw new Error("Backend address is not configured");const r=await fetch(API+path,{credentials:"include"});if(!r.ok)throw new Error("Pip's backend is not connected");return r.json()}
-const menuItems=[["Chat",MessageCircle],["Shop",ShoppingBag],["Diary",BookOpen],["What's on",CalendarDays],["Weekly letter",Mail],["You",UserRound],["More",MoreHorizontal]];
-const panelTabs={Chat:["Talk","Yours"],Shop:["All","Drawings","Objects"],"What's on":["What's on","Vote","Past","Create"],You:["You","Mentions","Settings"],More:["Character sheet","Memories","World status"]};
+const menuItems=[["Diary",BookOpen],["What's on",CalendarDays],["Weekly letter",Mail],["You",UserRound],["More",MoreHorizontal]];
+const panelTabs={Chat:["Talk","Yours"],"What's on":["What's on","Vote","Past","Create"],You:["You","Mentions","Settings"],More:["Character sheet","Memories","World status"]};
 const read=(key,fallback)=>{try{const v=localStorage.getItem(key);return v===null?fallback:JSON.parse(v)}catch{return fallback}};
 function save(key,value){try{localStorage.setItem(key,JSON.stringify(value))}catch{}}
 function radarPoint(target,player,radius=75,range=42){const dx=target.x-player.x,dz=target.z-player.z,c=Math.cos(player.yaw),s=Math.sin(player.yaw);let x=((dx*c-dz*s)/range)*radius,y=(-(dx*s+dz*c)/range)*radius;const d=Math.hypot(x,y),limit=radius-12;if(d>limit){x=x/d*limit;y=y/d*limit}return {left:83+x,top:83+y}}
@@ -23,7 +23,7 @@ function App(){
  function updateNotes(next){setNotes(next);save("pip-visitor-notes",next)}
  const current=live?.doing||live?.activity||"Exploring the town";
  const needNames=["Fullness","Energy","Wonder","Joy","Calm"],needKeys=["fullness","energy","wonder","joy","calm"],needValues=needKeys.map(k=>Math.round((nowState?.needs?.[k]??0)*100));
- const clockLabel=nowState?.clock?`${String(nowState.clock.hour).padStart(2,"0")}:${String(nowState.clock.minute).padStart(2,"0")}`:"--:--";
+ const clockHour=nowState?.clock?.hour??12;const isNight=clockHour>=19||clockHour<6;const clockLabel=nowState?.clock?`${String(clockHour).padStart(2,"0")}:${String(nowState.clock.minute).padStart(2,"0")}`:"--:--";
  const diaryTabs=["Stories","The day","Wants","Visitors","About Pip"];
  const filteredFeed=feed.filter(x=>diaryFilter==="Both"||((x.kind||"").toLowerCase().includes("visitor")?diaryFilter==="Both":diaryFilter==="Pip"));
  const gallery=(world?.objects||world?.world_objects||[]).filter(x=>!shopCategory||shopCategory==="All"||(shopCategory==="Drawings"?(x.kind||"").toLowerCase().includes("drawing"):(x.kind||"").toLowerCase()!=="drawing"));
@@ -43,7 +43,7 @@ function App(){
      <div className="bar-track" role="progressbar" aria-label={n} aria-valuemin="0" aria-valuemax="100" aria-valuenow={nowState?needValues[i]:0}><div className={"bar-fill "+["green","orange","purple","yellow","blue"][i]} style={{width:(nowState?needValues[i]:0)+"%"}}/></div>
     </div>)}</div>
    </section>
-   <div className="hud-top-right"><div className="time-pill"><Sun size={15}/> <b>{clockLabel}</b></div><button className="round menu-toggle" onClick={()=>setMenuOpen(!menuOpen)}>{menuOpen?<X/>:<Menu/>}</button>{menuOpen&&<div className="menu-rail"><button className="talk-cta" onClick={()=>open("Chat")}>talk to Pip <ChevronRight size={14}/></button>{menuItems.map(([n,I])=><button className={"rail-item "+(activePanel===n?"selected":"")} key={n} onClick={()=>open(n)}><span><I size={17}/></span>{n}</button>)}</div>}</div>
+   <div className="hud-top-right"><div className="top-row"><div className={"time-pill "+(isNight?"night":"day")} aria-label="In-world time">{isNight?<Moon size={16}/>:<Sun size={16}/>}<b>{clockLabel}</b></div><button className="round menu-toggle" aria-label={menuOpen?"Close menu":"Open menu"} onClick={()=>setMenuOpen(!menuOpen)}>{menuOpen?<X/>:<Menu/>}</button></div><button className="side-pill-btn chat-pill" type="button" onClick={()=>open("Chat")}><span className="pill-label">Chat</span><span className="pill-icon-circle"><MessageCircle size={17}/></span></button>{menuOpen&&<div className="menu-rail">{menuItems.map(([n,I])=><button className={"rail-item "+(activePanel===n?"selected":"")} key={n} onClick={()=>open(n)}><span><I size={17}/></span>{n}</button>)}</div>}</div>
    <div className="minimap"><b className="north">N</b><span className="map-road r1"/><span className="map-road r2"/>{mapState?.landmarks?.map((m,i)=>{const p=radarPoint(m,mapState.player);return <i key={m.id} title={m.label} className={"map-pin landmark l"+i} style={{left:p.left,top:p.top}}/>})}{mapState?.pip&&mapState?.player&&(()=>{const p=radarPoint(mapState.pip,mapState.player);return <i className="map-pin pip-marker" title="Pip" style={{left:p.left,top:p.top}}/>})() }<i className="map-you" style={{transform:`translate(-50%,-50%) rotate(${-(mapState?.player?.yaw||0)*180/Math.PI}deg)`}}>▲</i><small className="map-label">TOWN MAP</small><div className="map-legend"><span>● Pip</span><span>▲ You</span></div></div>
    <div className="bottom-center"><button className="action-pill" onClick={()=>open("Chat")}><span className="amber-dot"/> Actions nearby <ChevronRight size={15}/></button></div>
    <div className="activity-pill"><i className="dot online"/>{current}</div>
