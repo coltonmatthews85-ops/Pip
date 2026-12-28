@@ -22,6 +22,7 @@ def test_picture_offerings_are_persisted(monkeypatch):
     init_db()
     monkeypatch.setattr(main, "ADMIN_PASSWORD", "a-long-test-password")
     monkeypatch.setenv("PIP_PUBLIC_VIEW", "true")
+    monkeypatch.setenv("PIP_PUBLIC_UPLOADS_ENABLED", "true")
     visitors._last.clear()
     image_data = "data:image/png;base64," + base64.b64encode(bytes.fromhex("89504e470d0a1a0a") + b"Pip test image").decode("ascii")
     client = TestClient(app)
