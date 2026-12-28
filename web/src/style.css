@@ -192,3 +192,5 @@
 .note-counter{font-size:10px;line-height:1.5;color:#81766e;margin-top:2px}
 .note-quota{display:block;margin-top:8px;color:#81766e;font-size:10px}
 .local-form button:disabled{opacity:.45;cursor:not-allowed;transform:none}
+
+.more-sub{margin:0 4px 12px;color:#81766e;font-size:12px}
