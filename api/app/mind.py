@@ -270,8 +270,10 @@ def _do(action: dict[str, Any]) -> dict[str, Any]:
         if kind == "explore":
             dx = max(-3.0,min(3.0,float(action.get("dx",0))))
             dz = max(-3.0,min(3.0,float(action.get("dz",0))))
-            x = max(-24.0,min(24.0,float(db.execute("SELECT value FROM state WHERE key='pip_x'").fetchone()[0])+dx))
-            z = max(-24.0,min(24.0,float(db.execute("SELECT value FROM state WHERE key='pip_z'").fetchone()[0])+dz))
+            z = max(-95.0,min(6.0,float(db.execute("SELECT value FROM state WHERE key='pip_z'").fetchone()[0])+dz))
+            x_raw = float(db.execute("SELECT value FROM state WHERE key='pip_x'").fetchone()[0]) + dx
+            in_plaza = -51.0 < z < -35.0
+            x = max(-14.0,min(48.0 if in_plaza else 14.0,x_raw))
             db.execute("INSERT OR REPLACE INTO state(key,value) VALUES('target_x',?)",(str(x),))
             db.execute("INSERT OR REPLACE INTO state(key,value) VALUES('target_z',?)",(str(z),))
             db.execute("INSERT INTO activity(kind,title,detail,created_at) VALUES(?,?,?,?)",("exploration","Pip explored a little",summary or "Pip wandered to a nearby spot.",now))
