@@ -303,9 +303,8 @@ def integrations():
     return [
         {"id":"github","name":"GitHub","status":"not_connected","capabilities":["create sandbox repositories","work on branches","submit changes for approval"],"approval_required":["publishing changes","changing protected branches"]},
         {"id":"email","name":"Email","status":"needs_setup","capabilities":["email the owner","save drafts"],"approval_required":["email to anyone else"]},
-        {"id":"web","name":"Public web research","status":"not_connected","capabilities":["search public information"],"approval_required":["accounts","downloads","posting","purchases"]},
+        {"id":"web","name":"Public web research","status":"not_connected","capabilities":["search public information"],"approval_required":["accounts","downloads","posting"]},
         {"id":"social","name":"Social publishing","status":"not_connected","capabilities":["prepare post drafts"],"approval_required":["publishing posts"]},
-        {"id":"economy","name":"Real-world payments","status":"disabled","capabilities":["none"],"approval_required":["all financial activity"]}
     ]
 
 @app.get("/email/drafts")
