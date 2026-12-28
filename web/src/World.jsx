@@ -75,6 +75,35 @@ function vending(scene,x,z,color){
 }
 function pole(scene,x,z){box(scene,x,3.4,z,.2,6.8,.2,"#514650");box(scene,x,6.7,z,.18,.18,2.2,"#514650");box(scene,x+.72,6.55,z,.12,.12,.12,"#f2b05e")}
 function wire(scene,a,b,c){const curve=new THREE.QuadraticBezierCurve3(new THREE.Vector3(...a),new THREE.Vector3(...b),new THREE.Vector3(...c));scene.add(new THREE.Mesh(new THREE.TubeGeometry(curve,24,.025,5,false),dither(mat("#4c4149"))))}
+function findPath(start,goal,colliders){
+ const step=1,dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+ const cell=(p)=>({x:Math.round(p.x/step),z:Math.round(p.z/step)});
+ const key=(x,z)=>x+","+z;
+ const blocked=(x,z)=>{
+  const px=x*step,pz=z*step,plaza=pz<-35&&pz>-51;
+  if(px<-15||px>(plaza?49:15)||pz<-98||pz>8)return true;
+  return colliders.some(b=>px>b.minX-.52&&px<b.maxX+.52&&pz>b.minZ-.52&&pz<b.maxZ+.52);
+ };
+ const nearest=(origin)=>{
+  if(!blocked(origin.x,origin.z))return origin;
+  for(let r=1;r<=4;r++)for(let dx=-r;dx<=r;dx++)for(let dz=-r;dz<=r;dz++){
+   if(Math.abs(dx)+Math.abs(dz)!==r)continue;
+   const c={x:origin.x+dx,z:origin.z+dz};if(!blocked(c.x,c.z))return c;
+  }
+  return null;
+ };
+ const from=nearest(cell(start)),to=nearest(cell(goal));if(!from||!to)return [];
+ if(from.x===to.x&&from.z===to.z)return [];
+ const queue=[from],came=new Map([[key(from.x,from.z),null]]);let head=0,found=false;
+ while(head<queue.length&&queue.length<12000){
+  const current=queue[head++];if(current.x===to.x&&current.z===to.z){found=true;break}
+  for(const [dx,dz] of dirs){const nx=current.x+dx,nz=current.z+dz,k=key(nx,nz);if(came.has(k)||blocked(nx,nz))continue;came.set(k,key(current.x,current.z));queue.push({x:nx,z:nz})}
+ }
+ if(!found)return [];
+ const route=[];let cursor=key(to.x,to.z),originKey=key(from.x,from.z);
+ while(cursor&&cursor!==originKey){const [x,z]=cursor.split(",").map(Number);route.push(new THREE.Vector3(x*step,0,z*step));cursor=came.get(cursor)}
+ route.reverse();return route;
+}
 export default function World({world}){
  const host=useRef(null);
  useEffect(()=>{
@@ -134,10 +163,10 @@ export default function World({world}){
   }
   // distant rooftops and soft tree silhouettes
   for(let i=0;i<12;i++){const x=(i%2?1:-1)*(19+(i%3)*4),z=-35-Math.floor(i/2)*12,h=7+(i%4)*2;box(scene,x,h/2,z,7,h,5,["#9caeb0","#b9aa9a","#a4b5a2"][i%3]);const crown=new THREE.Mesh(new THREE.IcosahedronGeometry(2.8,1),dither(mat("#829b87")));crown.position.set(x+(i%2?2:-2),h+2,z);scene.add(crown)}
-  const pip=createPipDragon();pip.root.position.set(0,0,-8);scene.add(pip.root);const goal=new THREE.Vector3(0,0,-8);
+  const pip=createPipDragon();pip.root.position.set(0,0,-8);scene.add(pip.root);const goal=new THREE.Vector3(0,0,-8);let pipPath=[],pipPathIndex=0;const pathGoal=new THREE.Vector3(Number.NaN,0,Number.NaN);
   const visitor=new THREE.Group();scene.add(visitor);const visitorBody=new THREE.Mesh(new THREE.CapsuleGeometry(.3,.72,4,8),mat("#d58f70"));visitorBody.position.y=.9;visitor.add(visitorBody);const visitorHead=new THREE.Mesh(new THREE.SphereGeometry(.23,10,8),mat("#f0c9a6"));visitorHead.position.y=1.52;visitor.add(visitorHead);visitor.visible=false;
   const bubble=document.createElement("div");bubble.className="pip-world-bubble";bubble.textContent="Pip is exploring";el.appendChild(bubble);
-  let live=true;const load=()=>{if(!API)return;fetch(API+"/world",{credentials:"include"}).then(r=>r.ok?r.json():null).then(d=>{if(!live||!d)return;if(d.position)goal.set(d.position.x,0,-Math.max(4,Math.abs(d.position.z)));bubble.textContent=d.live?.doing||d.live?.activity||"Pip is here"}).catch(()=>{})};load();const poll=setInterval(load,8000);
+  let live=true;const load=()=>{if(!API)return;fetch(API+"/world",{credentials:"include"}).then(r=>r.ok?r.json():null).then(d=>{if(!live||!d)return;if(d.position)goal.set(THREE.MathUtils.clamp(d.position.x,-14,48),0,THREE.MathUtils.clamp(d.position.z,-95,6));bubble.textContent=d.live?.doing||d.live?.activity||"Pip is here"}).catch(()=>{})};load();const poll=setInterval(load,8000);
   const keys=new Set();let dragging=false,lastX=0,lastY=0,hasMoved=false,lastMapUpdate=0;
   const cameraSwitch=document.createElement("button");cameraSwitch.type="button";cameraSwitch.className="camera-switch";cameraSwitch.textContent="First person · V";cameraSwitch.setAttribute("aria-label","Switch to third-person view");el.appendChild(cameraSwitch);
   const toggleCamera=()=>{cameraMode=cameraMode==="first"?"third":"first";visitor.visible=cameraMode==="third";cameraSwitch.textContent=cameraMode==="first"?"First person · V":"Third person · V";cameraSwitch.setAttribute("aria-label",cameraMode==="first"?"Switch to third-person view":"Switch to first-person view")};
@@ -153,7 +182,7 @@ export default function World({world}){
    forwardVec.set(Math.sin(yaw),0,-Math.cos(yaw));rightVec.set(Math.cos(yaw),0,Math.sin(yaw));moveVec.set(0,0,0).addScaledVector(forwardVec,f).addScaledVector(rightVec,side);
    if(moveVec.lengthSq()>0){moveVec.normalize().multiplyScalar(5*dt);visitorPosition.z=THREE.MathUtils.clamp(visitorPosition.z+moveVec.z,-98,8);const plazaAccess=visitorPosition.z<-35&&visitorPosition.z>-51;visitorPosition.x=THREE.MathUtils.clamp(visitorPosition.x+moveVec.x,-15,plazaAccess?49:15)}
    const playerRadius=.42;for(let pass=0;pass<3;pass++)for(const b of colliders){const qx=THREE.MathUtils.clamp(visitorPosition.x,b.minX,b.maxX),qz=THREE.MathUtils.clamp(visitorPosition.z,b.minZ,b.maxZ),dx=visitorPosition.x-qx,dz=visitorPosition.z-qz,d2=dx*dx+dz*dz;if(d2<playerRadius*playerRadius){if(d2>.000001){const d=Math.sqrt(d2),push=(playerRadius-d)/d;visitorPosition.x+=dx*push;visitorPosition.z+=dz*push}else{const faces=[{d:visitorPosition.x-b.minX,x:-1,z:0},{d:b.maxX-visitorPosition.x,x:1,z:0},{d:visitorPosition.z-b.minZ,x:0,z:-1},{d:b.maxZ-visitorPosition.z,x:0,z:1}].sort((a,b)=>a.d-b.d);const face=faces[0],push=face.d+playerRadius;visitorPosition.x+=face.x*push;visitorPosition.z+=face.z*push}}}
-   const dx=goal.x-pip.root.position.x,dz=goal.z-pip.root.position.z,gap=Math.hypot(dx,dz),moving=gap>.15;if(moving){const step=Math.min(gap,dt*1.2);pip.root.position.x+=dx/gap*step;pip.root.position.z+=dz/gap*step;pip.root.rotation.y=Math.atan2(dx,dz)+Math.PI}pip.update(clock.elapsedTime,moving);
+   if(!Number.isFinite(pathGoal.x)||pathGoal.distanceTo(goal)>.75){pipPath=findPath(pip.root.position,goal,colliders);pipPathIndex=0;pathGoal.copy(goal)}\n   let waypoint=pipPath[pipPathIndex]||null;let dx=waypoint?waypoint.x-pip.root.position.x:0,dz=waypoint?waypoint.z-pip.root.position.z:0,gap=Math.hypot(dx,dz);if(waypoint&&gap<.28){pipPathIndex++;waypoint=pipPath[pipPathIndex]||null;dx=waypoint?waypoint.x-pip.root.position.x:0;dz=waypoint?waypoint.z-pip.root.position.z:0;gap=Math.hypot(dx,dz)}const moving=!!waypoint&&gap>.08;if(moving){const step=Math.min(gap,dt*1.15);pip.root.position.x+=dx/gap*step;pip.root.position.z+=dz/gap*step;pip.root.rotation.y=Math.atan2(dx,dz)+Math.PI}pip.update(clock.elapsedTime,moving);
    visitor.position.set(visitorPosition.x,0,visitorPosition.z);visitor.rotation.y=yaw;
    if(cameraMode==="first"){camera.position.copy(visitorPosition);camera.rotation.order="YXZ";camera.rotation.set(pitch,yaw,0)}else{camera.position.set(visitorPosition.x+Math.sin(yaw)*5,2.8+pitch*1.5,visitorPosition.z+Math.cos(yaw)*5);camera.lookAt(visitorPosition.x,1.25+pitch*.35,visitorPosition.z)}
    if(clock.elapsedTime-lastMapUpdate>.1){lastMapUpdate=clock.elapsedTime;window.dispatchEvent(new CustomEvent("pip-world-position",{detail:{player:{x:visitorPosition.x,z:visitorPosition.z,yaw},pip:{x:pip.root.position.x,z:pip.root.position.z},landmarks}}))}
