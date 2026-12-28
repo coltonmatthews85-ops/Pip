@@ -73,9 +73,10 @@ def init_db():
         c.execute("CREATE TABLE IF NOT EXISTS email_drafts (id INTEGER PRIMARY KEY AUTOINCREMENT, recipient TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft', created_at TEXT NOT NULL)")
         c.execute("CREATE TABLE IF NOT EXISTS approvals (id INTEGER PRIMARY KEY AUTOINCREMENT, action_type TEXT NOT NULL, description TEXT NOT NULL, payload TEXT NOT NULL DEFAULT '{}', status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL, decided_at TEXT)")
         c.execute("INSERT OR IGNORE INTO state VALUES ('stage','Hatchling')")
-        c.execute("INSERT OR IGNORE INTO state VALUES ('location','Meadow')")
+        c.execute("INSERT OR IGNORE INTO state VALUES ('location','Town')")
         c.execute("INSERT OR IGNORE INTO state VALUES ('pip_x','0')")
         c.execute("INSERT OR IGNORE INTO state VALUES ('pip_z','2')")
+        c.execute("UPDATE state SET value='Town' WHERE key='location' AND value='Meadow'")
         defaults = [("food","Berry bush","food",-6,4),("bed","Leaf bed","bed",5,5),("telescope","Old telescope","telescope",-7,-6),("radio","Little radio","radio",7,-4)]
         for obj in defaults:
             c.execute("INSERT OR IGNORE INTO world_objects(id,label,kind,x,z,created_at) VALUES(?,?,?,?,?,?)", (*obj, now()))
@@ -191,7 +192,7 @@ def profile():
         state={r["key"]:r["value"] for r in c.execute("SELECT key,value FROM state")}
         interests=[r["name"] for r in c.execute("SELECT name FROM interests ORDER BY added_at")]
         counts={"memories":c.execute("SELECT COUNT(*) FROM memories").fetchone()[0],"goals":c.execute("SELECT COUNT(*) FROM goals WHERE status='active'").fetchone()[0],"projects":c.execute("SELECT COUNT(*) FROM projects").fetchone()[0]}
-    return {"name":"Pip","species":"Dragon","stage":state.get("stage","Hatchling"),"location":state.get("location","Meadow"),"interests":interests,**counts}
+    return {"name":"Pip","species":"Dragon","stage":state.get("stage","Hatchling"),"location":state.get("location","Town"),"interests":interests,**counts}
 
 @app.get("/activity")
 def activity(limit: int=30):
@@ -268,7 +269,7 @@ def world():
         live["thought"]=""  # keep mail private from watchers
     with connect() as c:
         inventory=[dict(r) for r in c.execute("SELECT id,name,quantity,source,created_at FROM inventory_items ORDER BY id DESC LIMIT 50")]
-    return {"name":"Pip's Meadow","objects":objects,"position":position,"live":live,"builds":builds,"inventory":inventory}
+    return {"name":"Pip's Town","objects":objects,"position":position,"live":live,"builds":builds,"inventory":inventory}
 
 @app.post("/world/position")
 def save_world_position(item: WorldPositionIn):
