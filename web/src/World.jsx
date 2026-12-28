@@ -38,7 +38,7 @@ function facadeTexture(name,base,accent,kind){
 }
 function shop(scene,x,z,name,base,accent,kind){
  const g=new THREE.Group();scene.add(g);const side=dither(mat(base)),front=dither(new THREE.MeshStandardMaterial({map:facadeTexture(name,base,accent,kind),roughness:1}));
- const mats=[side,side,dither(mat("#d5c6ae")),dither(mat("#786f69")),front,side];
+ const mats=[side,side,dither(mat("#d5c6ae")),dither(mat("#786f69")),side,front];
  const body=new THREE.Mesh(new THREE.BoxGeometry(6,5.8,2.5),mats);body.position.set(x,2.9,z);g.add(body);
  box(g,x,5.9,z,6.35,.28,2.8,accent);
  box(g,x,6.55,z,5.7,1.1,2.4,base);
