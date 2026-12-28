@@ -187,3 +187,8 @@
 @keyframes bag-wiggle{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
 @media(max-width:800px){.activity-stack{right:10px;bottom:10px;gap:6px;max-width:calc(100vw - 20px)}.event-toast{width:min(250px,calc(100vw - 20px));padding:8px 10px}.event-toast b{font-size:10px}.activity-stack .activity-pill{font-size:10px;padding:7px 10px}.progress-pill{width:min(210px,calc(100vw - 20px))}}
 @media(prefers-reduced-motion:reduce){.event-toast,.bag-illustration{animation:none}.progress-pill>i em{transition:none}}
+
+
+.note-counter{font-size:10px;line-height:1.5;color:#81766e;margin-top:2px}
+.note-quota{display:block;margin-top:8px;color:#81766e;font-size:10px}
+.local-form button:disabled{opacity:.45;cursor:not-allowed;transform:none}
