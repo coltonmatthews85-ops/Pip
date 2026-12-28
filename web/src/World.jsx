@@ -62,8 +62,10 @@ function shop(scene,x,z,name,base,accent,kind,colliders){
  box(g,-2.2,.98,-1.58,1.15,.22,.38,"#73534b");for(let i=0;i<5;i++)box(g,-2.62+i*.2,1.24,-1.6,.11,.32,.11,i%2?"#829c75":"#c28b75");box(g,2.65,3.3,-1.48,.16,.38,.16,"#f2b05e");
  if(colliders){const solid=(a,b,c,d)=>colliders.push({minX:a+x,maxX:b+x,minZ:c+z,maxZ:d+z});
   solid(-3,-2.82,-1.25,1.25);solid(2.82,3,-1.25,1.25);solid(-2.82,2.82,1.08,1.28);solid(-2.82,-1.1,-1.28,-1.08);solid(1.1,2.82,-1.28,-1.08);
-  solid(.95,2.35,.02,.72);solid(-2.5,-2,.48,.8);solid(2,2.5,.48,.8);
+  solid(.95,2.35,.02,.72);solid(-2.5,-2,.48,.8);solid(2,2.5,.48,.8);solid(-2.8,-1.6,-1.85,-1.3);
   if(lower.includes("café")||lower.includes("cafe")){solid(-2.25,-1.35,-.55,.25);solid(1.35,2.25,-.55,.25)}
+  else if(lower.includes("flower")){for(let i=0;i<5;i++)solid(-1.96+i*.9,-1.64+i*.9,.54,.9)}
+  else{for(let i=0;i<3;i++)solid(-1.2+i*.8,-.8+i*.8,.56,.88)}
   
  }
  return g;
