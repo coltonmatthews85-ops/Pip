@@ -23,7 +23,7 @@ def test_picture_offerings_are_persisted(monkeypatch):
     monkeypatch.setattr(main, "ADMIN_PASSWORD", "a-long-test-password")
     monkeypatch.setenv("PIP_PUBLIC_VIEW", "true")
     visitors._last.clear()
-    image_data = "data:image/png;base64," + base64.b64encode(b"\\x89PNG\\r\\n\\x1a\\nPip test image").decode("ascii")
+    image_data = "data:image/png;base64," + base64.b64encode(bytes.fromhex("89504e470d0a1a0a") + b"Pip test image").decode("ascii")
     client = TestClient(app)
     response = client.post("/visit/message", json={"text": "picture persistence test", "image_data": image_data})
     assert response.status_code == 200
