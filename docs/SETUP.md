@@ -44,3 +44,8 @@ The current SQLite database is suitable for one small prototype instance on a du
 - Keep the admin dashboard private until authorization has been reviewed.
 - Add visitor moderation and rate limits before public messaging.
 - Do not enable external publishing, email sending, downloads or purchases until a separate scoped integration and explicit approval workflow exists.
+
+
+### Visitor pictures
+
+PIP_PUBLIC_UPLOADS_ENABLED defaults to false. Keep it disabled until a trusted adult has reviewed the public-upload privacy, moderation, retention and storage behavior. When enabled, the Picture option accepts JPEG, PNG and WebP images up to 500 KB. An image is not added to the public kept-notes feed unless Pip's review marks the offering as kept. Do not invite public submissions until that review path and the live deployment have been checked.
