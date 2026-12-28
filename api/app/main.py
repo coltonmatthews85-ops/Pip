@@ -477,7 +477,7 @@ def public_now():
         needs = {"fullness": meter("food", 80), "energy": energy / 100.0, "wonder": meter("wonder", 50), "joy": meter("joy", 50), "calm": meter("calm", 65)}
     return {"status": "ASLEEP" if asleep else "LIVE", "asleep": asleep, "doing": state.get("doing", "Exploring"),
             "thought": state.get("thought", "")[:180], "feeling": state.get("mood", "calm"), "needs": needs,
-            "clock": {"day": clock["day"], "hour": clock["hour"], "minute": int((time.time() * 4.7 / 60) % 60)},
+            "clock": {"day": clock["day"], "hour": clock["hour"], "minute": clock["minute"]},
             "position": position, "project": dict(project) if project else None}
 
 @app.get("/api/v1/feed")
