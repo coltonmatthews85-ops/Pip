@@ -165,3 +165,25 @@
 .more-content .switch i{width:18px;height:18px;border-radius:50%;background:white}
 .more-content .switch.on{background:#91a77c;justify-content:flex-end}
 @media(max-width:760px){.more-grid{grid-template-columns:1fr;gap:16px}.more-content{max-height:64vh}.more-row{min-height:58px;padding:10px 12px}}
+
+
+/* Live activity stack, progress and Pip's bag card */
+.activity-stack{position:absolute;right:22px;bottom:22px;z-index:5;display:flex;flex-direction:column;align-items:flex-end;gap:8px;max-width:min(340px,calc(100vw - 28px))}
+.event-toast{display:grid;grid-template-columns:1fr auto;gap:4px 10px;width:min(330px,calc(100vw - 28px));padding:10px 13px;background:#fbf2e1;border:2px solid #2a2338;border-radius:16px;box-shadow:0 3px 0 #2a2338;color:#2a2338;animation:toast-rise .3s ease both}
+.event-toast .toast-tag{grid-column:1/-1;width:max-content;padding:3px 8px;border:1px solid #2a2338;border-radius:999px;background:#e8dff5;font-size:9px}
+.event-toast b{font-size:11px;line-height:1.35;font-weight:650}
+.event-toast time{align-self:end;font:9px 'DM Mono',monospace;color:#81766e;white-space:nowrap}
+.progress-pill{display:grid;grid-template-columns:1fr auto;gap:5px 12px;width:min(240px,calc(100vw - 28px));padding:9px 12px;background:#fbf2e1;border:2px solid #2a2338;border-radius:14px;color:#2a2338;box-shadow:0 3px 0 #2a2338}
+.progress-pill span{font-size:10px}.progress-pill b{font:10px 'DM Mono',monospace}
+.progress-pill>i{grid-column:1/-1;height:7px;border:1px solid #2a2338;border-radius:99px;background:#e5ddce;overflow:hidden}
+.progress-pill>i em{display:block;height:100%;background:#91b88b;border-radius:99px;transition:width .3s linear}
+.activity-stack .activity-pill{position:static;max-width:min(330px,calc(100vw - 28px));white-space:normal;text-align:right}
+.bag-contents{text-align:center;padding:16px 4px 6px}
+.bag-illustration{font-size:44px;margin:0 auto 8px;animation:bag-wiggle 2.8s ease-in-out infinite}
+.bag-contents h3{font:700 18px 'Playfair Display',serif;margin:4px 0 10px}
+.bag-contents>small{display:block;margin-top:14px;font-size:10px;color:#81766e;line-height:1.5}
+.bag-item{display:flex;justify-content:space-between;padding:10px 12px;margin:6px 0;border:1.5px dashed #b9a994;border-radius:12px;font-size:12px}
+@keyframes toast-rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@keyframes bag-wiggle{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+@media(max-width:800px){.activity-stack{right:10px;bottom:10px;gap:6px;max-width:calc(100vw - 20px)}.event-toast{width:min(250px,calc(100vw - 20px));padding:8px 10px}.event-toast b{font-size:10px}.activity-stack .activity-pill{font-size:10px;padding:7px 10px}.progress-pill{width:min(210px,calc(100vw - 20px))}}
+@media(prefers-reduced-motion:reduce){.event-toast,.bag-illustration{animation:none}.progress-pill>i em{transition:none}}
