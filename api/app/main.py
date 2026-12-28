@@ -478,7 +478,7 @@ def public_now():
     return {"status": "ASLEEP" if asleep else "LIVE", "asleep": asleep, "doing": state.get("doing", "Exploring"),
             "thought": state.get("thought", "")[:180], "feeling": state.get("mood", "calm"), "needs": needs,
             "clock": {"day": clock["day"], "hour": clock["hour"], "minute": clock["minute"]},
-            "position": position, "project": dict(project) if project else None}
+            "position": position, "project": dict(project) if project else None,\n            "startedAt": state.get("action_started_at"), "durationMs": int(state.get("action_duration_ms", "300000"))}
 
 @app.get("/api/v1/feed")
 def public_feed(limit: int = 20):
