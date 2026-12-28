@@ -29,7 +29,7 @@ def drop(who: str, kind: str, text: str, image_data: str = ""):
         _table(db)
         if db.execute("SELECT COUNT(*) FROM visits WHERE status='new'").fetchone()[0] >= 50:
             raise ValueError("Pip's mailbox is full.")
-        db.execute("INSERT INTO visits(kind,text,status,created_at) VALUES(?,?,'new',?)", (kind, text, stamp()))
+        db.execute("INSERT INTO visits(kind,text,image_data,status,created_at) VALUES(?,?,?,'new',?)", (kind, text, image_data, stamp()))
     _last[who] = time.time()
 
 def waiting() -> dict:
