@@ -163,8 +163,8 @@ class ObjectIn(BaseModel):
     z: float = Field(ge=-100, le=100)
 
 class WorldPositionIn(BaseModel):
-    x: float = Field(ge=-24, le=24)
-    z: float = Field(ge=-24, le=24)
+    x: float = Field(ge=-15, le=49)
+    z: float = Field(ge=-98, le=8)
 
 class EmailDraftIn(BaseModel):
     recipient: str = Field(min_length=3, max_length=254)
