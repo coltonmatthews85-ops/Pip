@@ -45,3 +45,22 @@
 
 /* Live, player-relative minimap markers */
 .minimap{position:absolute}.map-pin,.map-you{left:50%;top:50%;transform:translate(-50%,-50%)}.map-pin.landmark{width:7px;height:7px;background:var(--purple);z-index:2}.map-pin.l1{background:var(--amber)}.map-pin.l2{background:var(--green)}.map-pin.l3{background:var(--pink)}.map-pin.pip-marker{width:9px;height:9px;background:#d58d70;border:1px solid var(--ink);z-index:3}.map-you{z-index:4;transform:translate(-50%,-50%)}
+
+
+/* Pip's hand-drawn first-entry screen */
+.entry-splash{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#000;color:#fff;opacity:1;visibility:visible;pointer-events:auto;transition:opacity .65s ease,visibility .65s ease}
+.entry-splash.is-leaving{opacity:0;visibility:hidden;pointer-events:none}
+.entry-splash-inner{display:flex;align-items:center;justify-content:center;gap:clamp(24px,6vw,76px);padding:24px}
+.entry-title{font-family:'DM Sans',sans-serif;font-size:clamp(4.5rem,13vw,9rem);font-weight:700;letter-spacing:.04em;line-height:1;color:#fff;user-select:none;transform:rotate(-3deg);text-shadow:1px 0 #fff,-1px 1px #fff}
+.entry-enter{position:relative;width:clamp(112px,16vw,150px);height:clamp(112px,16vw,150px);min-height:0;padding:0;border:0;border-radius:50%;background:transparent;color:#fff;box-shadow:none;font:500 14px 'DM Mono',monospace;letter-spacing:.16em;transform:rotate(-1deg);transition:transform .15s ease,color .15s ease}
+.entry-enter:hover{background:transparent;color:#f2b05e;transform:rotate(1deg) scale(1.04)}
+.entry-enter:active{transform:rotate(-2deg) scale(.96)}
+.entry-enter span{position:relative;z-index:1}
+.entry-ring{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+.entry-ring path{transform-origin:70px 70px}
+.entry-ring .ring-a{animation:ring-a-boil .28s steps(2,end) infinite}
+.entry-ring .ring-b{opacity:0;animation:ring-b-boil .28s steps(2,end) infinite}
+@keyframes ring-a-boil{0%,49%{opacity:1;transform:rotate(-1deg) scale(1)}50%,100%{opacity:0;transform:rotate(1deg) scale(.99)}}
+@keyframes ring-b-boil{0%,49%{opacity:0;transform:rotate(1deg) scale(.99)}50%,100%{opacity:1;transform:rotate(-1deg) scale(1.01)}}
+@media(max-width:560px){.entry-splash-inner{flex-direction:column;gap:28px}.entry-title{font-size:clamp(4rem,20vw,7rem)}.entry-enter{width:124px;height:124px}}
+@media(prefers-reduced-motion:reduce){.entry-splash,.entry-enter{transition:none}.entry-ring path{animation:none}.entry-ring .ring-b{opacity:.18}}
