@@ -12,6 +12,7 @@ function asphaltTexture(){
 }
 function mat(color,roughness=1){return new THREE.MeshStandardMaterial({color,roughness,flatShading:true})}
 function box(g,x,y,z,w,h,d,color,material){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material||mat(color));m.position.set(x,y,z);g.add(m);return m}
+function ink(mesh,thresholdAngle=22){const edges=new THREE.EdgesGeometry(mesh.geometry,thresholdAngle);const line=new THREE.LineSegments(edges,new THREE.LineBasicMaterial({color:INK,transparent:true,opacity:.92}));line.renderOrder=3;mesh.add(line);return mesh}
 function dither(material){
  material.onBeforeCompile=shader=>{
   shader.fragmentShader=shader.fragmentShader.replace("#include <opaque_fragment>",`#include <opaque_fragment>
@@ -82,6 +83,32 @@ export default function World({world}){
   box(scene,29,-.17,-43,42,.38,16,"#858184");
   const plaza=new THREE.Mesh(new THREE.PlaneGeometry(42,16),new THREE.MeshStandardMaterial({map:asphaltTexture(),roughness:1}));plaza.rotation.x=-Math.PI/2;plaza.position.set(29,.025,-43);scene.add(plaza);
   box(scene,29,-.08,-34.8,42,.18,.35,"#c3b9a9");box(scene,29,-.08,-51.2,42,.18,.35,"#c3b9a9");
+  // Walk-in diner interior on the plaza. The west wall has a real doorway.
+  const colliders=[];const solid=(minX,maxX,minZ,maxZ)=>colliders.push({minX,maxX,minZ,maxZ});
+  const diner=new THREE.Group();scene.add(diner);
+  const dinerFloor=new THREE.Mesh(new THREE.PlaneGeometry(12,12),dither(mat("#b9d9d1")));dinerFloor.rotation.x=-Math.PI/2;dinerFloor.position.set(29,.045,-43);diner.add(dinerFloor);
+  // Teal-and-cream checkerboard tiles.
+  for(let ix=0;ix<8;ix++)for(let iz=0;iz<8;iz++){const tile=box(diner,23.75+ix*1.5,.055,-48.25+iz*1.5,1.46,.025,1.46,(ix+iz)%2?"#f7edda":"#79aaa4",dither(mat((ix+iz)%2?"#f7edda":"#79aaa4")));tile.position.y=.055}
+  const wall=(x,y,z,w,h,d,color)=>{const m=box(diner,x,y,z,w,h,d,color,dither(mat(color)));ink(m);return m};
+  // Back, side and front walls; doorway is deliberately left open on the west side.
+  wall(29,1.8,-49,12,.36,.35,"#e6b9ad");wall(29,1.8,-37,12,.36,.35,"#e6b9ad");
+  wall(35,1.8,-43,.35,3.6,12,"#a9cfc5");
+  wall(23,1.8,-47.1,.35,3.6,3.8,"#a9cfc5");wall(23,1.8,-38.9,.35,3.6,3.8,"#a9cfc5");
+  solid(22.75,23.25,-49.2,-45.0);solid(22.75,23.25,-41.0,-36.8);solid(34.8,35.2,-49.2,-36.8);solid(22.8,35.2,-49.25,-48.85);solid(22.8,35.2,-37.15,-36.75);
+  // Diner counter, stools, booths, tables and arcade cabinets.
+  const counter=box(diner,26.2,.85,-46.2,4.7,1.7,1.05,"#d58f82",dither(mat("#d58f82")));ink(counter);solid(23.75,28.65,-46.9,-45.5);
+  const top=box(diner,26.2,1.75,-46.2,4.9,.16,1.2,"#f7edda",dither(mat("#f7edda")));ink(top);
+  const register=box(diner,27.7,2.02,-46.15,.55,.42,.48,"#789da0",dither(mat("#789da0")));ink(register);solid(27.35,28.05,-46.45,-45.85);
+  for(const [x,z] of [[30.4,-45.2],[32.7,-45.2],[30.4,-40.2]]){const table=box(diner,x,.9,z,1.5,.16,1.25,"#f2c47e",dither(mat("#f2c47e")));ink(table);solid(x-.82,x+.82,z-.72,z+.72);for(const sx of[-.55,.55])for(const sz of[-.42,.42])box(diner,x+sx,.43,z+sz,.12,.78,.12,"#514650");}
+  for(const [x,z] of [[29.4,-45.2],[31.5,-45.2],[30.4,-42.8],[32.7,-42.8]]){const seat=box(diner,x,.55,z,.72,.95,.72,"#83aaa5",dither(mat("#83aaa5")));ink(seat);solid(x-.43,x+.43,z-.43,z+.43)}
+  for(const [x,z] of [[33.7,-47.3],[33.7,-43.8]]){const cab=box(diner,x,1.35,z,.9,2.7,.8,"#8e83a9",dither(mat("#8e83a9")));ink(cab);box(diner,x,1.65,z-.42,.68,.88,.05,"#f2c47e",dither(mat("#f2c47e")));solid(x-.55,x+.55,z-.52,z+.52)}
+  // Pastel menu board, pendant lights, window trim and little plants.
+  const menu=box(diner,29,2.75,-48.65,3.2,1.05,.08,"#f7edda",dither(mat("#f7edda")));ink(menu);
+  for(let i=0;i<4;i++)box(diner,28.1+i*.58,2.78,-48.58,.24,.48,.035,["#d58f82","#79aaa4","#f2c47e","#8e83a9"][i],dither(mat(["#d58f82","#79aaa4","#f2c47e","#8e83a9"][i])));
+  for(const x of[26.2,31.8]){box(diner,x,3.15,-43,.07,.8,.07,"#514650");const lamp=box(diner,x,2.72,-43,.62,.24,.62,"#f2b05e",dither(mat("#f2b05e")));ink(lamp)}
+  const plant=box(diner,24.8,.55,-39.2,.55,.9,.55,"#78917c",dither(mat("#78917c")));ink(plant);solid(24.45,25.15,-39.55,-38.85);
+  // Diner interior outlines and a warm pool of light.
+  const dinerLight=new THREE.PointLight("#ffd39b",1.8,15,2);dinerLight.position.set(29,3.1,-43);scene.add(dinerLight);
   // shopfronts, street furniture and vegetation
   const colors=[["CORNER SHOP","#c58c70","#e8bd82","brick"],["CAFÉ","#b4b99a","#d58f70","siding"],["ART STUDIO","#a8b8b2","#e7bd78","brick"],["FLOWER SHOP","#d0a6a0","#91a77c","siding"]];
   let idx=0;for(let z=2;z>-90;z-=15){const a=colors[idx++%colors.length];const leftShop=shop(scene,-11.1+(idx%2)*.65,z,a[0],a[1],a[2],a[3]);leftShop.scale.set(1+(idx%3)*.06,1+(idx%2)*.08,1);
@@ -112,6 +139,8 @@ export default function World({world}){
    const f=(keys.has("w")||keys.has("arrowup")?1:0)-(keys.has("s")||keys.has("arrowdown")?1:0);const s=(keys.has("d")||keys.has("arrowright")?1:0)-(keys.has("a")||keys.has("arrowleft")?1:0);
    camera.getWorldDirection(forwardVec);forwardVec.y=0;if(forwardVec.lengthSq()>0)forwardVec.normalize();rightVec.crossVectors(forwardVec,camera.up).normalize();moveVec.set(0,0,0).addScaledVector(forwardVec,f).addScaledVector(rightVec,s);
    if(moveVec.lengthSq()>0){moveVec.normalize().multiplyScalar(5*dt);camera.position.z=THREE.MathUtils.clamp(camera.position.z+moveVec.z,-88,8);const plazaAccess=camera.position.z<-35&&camera.position.z>-51;camera.position.x=THREE.MathUtils.clamp(camera.position.x+moveVec.x,-9.5,plazaAccess?49:9.5)}
+   // Circle-versus-AABB resolution on the floor plane; repeat to slide around corners.
+   const playerRadius=.42;for(let pass=0;pass<3;pass++)for(const b of colliders){const qx=THREE.MathUtils.clamp(camera.position.x,b.minX,b.maxX),qz=THREE.MathUtils.clamp(camera.position.z,b.minZ,b.maxZ),dx=camera.position.x-qx,dz=camera.position.z-qz,d2=dx*dx+dz*dz;if(d2<playerRadius*playerRadius&&d2>.000001){const d=Math.sqrt(d2),push=(playerRadius-d)/d;camera.position.x+=dx*push;camera.position.z+=dz*push}}
    const dx=goal.x-pip.root.position.x,dz=goal.z-pip.root.position.z,gap=Math.hypot(dx,dz),moving=gap>.15;if(moving){const step=Math.min(gap,dt*1.2);pip.root.position.x+=dx/gap*step;pip.root.position.z+=dz/gap*step;pip.root.rotation.y=Math.atan2(dx,dz)+Math.PI}pip.update(clock.elapsedTime,moving);
    if(clock.elapsedTime-lastMapUpdate>.1){lastMapUpdate=clock.elapsedTime;window.dispatchEvent(new CustomEvent("pip-world-position",{detail:{player:{x:camera.position.x,z:camera.position.z,yaw},pip:{x:pip.root.position.x,z:pip.root.position.z},landmarks}}))}
    const p=pip.root.position.clone();p.y+=2.8;p.project(camera);bubble.style.left=((p.x+1)/2*el.clientWidth)+"px";bubble.style.top=((1-p.y)/2*el.clientHeight)+"px";bubble.style.display=p.z<1?"block":"none";renderer.render(scene,camera)};
