@@ -104,7 +104,7 @@ def authenticated(request: Request) -> bool:
 @app.middleware("http")
 async def require_dashboard_session(request: Request, call_next):
     public_paths = {"/health", "/auth/status", "/auth/login"}
-    public_api_paths = {"/api/v1/now", "/api/v1/feed", "/api/v1/mind", "/api/v1/memories", "/api/v1/who"}
+    public_api_paths = {"/api/v1/now", "/api/v1/feed", "/api/v1/mind", "/api/v1/memories", "/api/v1/who", "/api/v1/notes"}
     if request.method == "OPTIONS" or request.url.path in public_paths or request.url.path.startswith("/docs") or request.url.path in {"/openapi.json", "/redoc"}:
         return await call_next(request)
     watching = os.getenv("PIP_PUBLIC_VIEW") == "true" and request.method == "GET" and (request.url.path == "/world" or request.url.path in public_api_paths)
@@ -490,6 +490,11 @@ def public_feed(limit: int = 20):
     hidden = {"email", "auth", "approval", "visitor_private"}
     return [{"kind": r["kind"], "did": r["title"], "noticed": r["detail"], "felt": "", "mind": "", "why": "", "ok": True, "created_at": r["created_at"]}
             for r in rows if r["kind"] not in hidden]
+
+@app.get("/api/v1/notes")
+def public_kept_notes(limit: int = 30):
+    from app.visitors import kept_notes
+    return kept_notes(limit)
 
 @app.get("/api/v1/mind")
 def public_mind():
