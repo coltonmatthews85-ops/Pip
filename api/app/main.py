@@ -70,22 +70,15 @@ def init_db():
         c.execute("CREATE TABLE IF NOT EXISTS projects (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'idea', created_at TEXT NOT NULL)")
         c.execute("CREATE TABLE IF NOT EXISTS world_objects (id TEXT PRIMARY KEY, label TEXT NOT NULL, kind TEXT NOT NULL, x REAL NOT NULL, z REAL NOT NULL, created_at TEXT NOT NULL)")
         c.execute("CREATE TABLE IF NOT EXISTS inventory_items (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, quantity INTEGER NOT NULL DEFAULT 1, source TEXT NOT NULL, created_at TEXT NOT NULL)")
-        c.execute("CREATE TABLE IF NOT EXISTS wallet_transactions (id INTEGER PRIMARY KEY AUTOINCREMENT, amount INTEGER NOT NULL, reason TEXT NOT NULL, created_at TEXT NOT NULL)")
         c.execute("CREATE TABLE IF NOT EXISTS email_drafts (id INTEGER PRIMARY KEY AUTOINCREMENT, recipient TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft', created_at TEXT NOT NULL)")
         c.execute("CREATE TABLE IF NOT EXISTS approvals (id INTEGER PRIMARY KEY AUTOINCREMENT, action_type TEXT NOT NULL, description TEXT NOT NULL, payload TEXT NOT NULL DEFAULT '{}', status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL, decided_at TEXT)")
-        c.execute("CREATE TABLE IF NOT EXISTS shop_items (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, description TEXT NOT NULL, price INTEGER NOT NULL CHECK(price > 0), created_at TEXT NOT NULL)")
-        c.execute("CREATE TABLE IF NOT EXISTS shop_orders (id INTEGER PRIMARY KEY AUTOINCREMENT, item_id INTEGER NOT NULL, item_name TEXT NOT NULL, quantity INTEGER NOT NULL, total INTEGER NOT NULL, created_at TEXT NOT NULL, FOREIGN KEY(item_id) REFERENCES shop_items(id))")
         c.execute("INSERT OR IGNORE INTO state VALUES ('stage','Hatchling')")
         c.execute("INSERT OR IGNORE INTO state VALUES ('location','Meadow')")
-        c.execute("INSERT OR IGNORE INTO state VALUES ('coins','100')")
         c.execute("INSERT OR IGNORE INTO state VALUES ('pip_x','0')")
         c.execute("INSERT OR IGNORE INTO state VALUES ('pip_z','2')")
         defaults = [("food","Berry bush","food",-6,4),("bed","Leaf bed","bed",5,5),("telescope","Old telescope","telescope",-7,-6),("radio","Little radio","radio",7,-4)]
         for obj in defaults:
             c.execute("INSERT OR IGNORE INTO world_objects(id,label,kind,x,z,created_at) VALUES(?,?,?,?,?,?)", (*obj, now()))
-        starter_items = [("Leaf badge","A tiny badge Pip found in the meadow.",10),("Cottage lantern","A warm little light for Pip's cottage.",20),("Travel satchel","A small bag for meadow explorations.",15)]
-        for name,description,price in starter_items:
-            c.execute("INSERT OR IGNORE INTO shop_items(name,description,price,created_at) VALUES(?,?,?,?)",(name,description,price,now()))
 
 init_db()
 
@@ -147,19 +140,10 @@ class WorldPositionIn(BaseModel):
     x: float = Field(ge=-24, le=24)
     z: float = Field(ge=-24, le=24)
 
-class TransactionIn(BaseModel):
-    amount: int = Field(gt=0, le=10000)
-    reason: str = Field(min_length=1, max_length=120)
-    direction: str = Field(pattern="^(earn|spend)$")
-
 class EmailDraftIn(BaseModel):
     recipient: str = Field(min_length=3, max_length=254)
     subject: str = Field(min_length=1, max_length=180)
     body: str = Field(min_length=1, max_length=5000)
-
-class ShopOrderIn(BaseModel):
-    item_id: int = Field(gt=0)
-    quantity: int = Field(default=1, ge=1, le=10)
 
 class ApprovalIn(BaseModel):
     action_type: str = Field(min_length=1, max_length=60)
@@ -207,7 +191,7 @@ def profile():
         state={r["key"]:r["value"] for r in c.execute("SELECT key,value FROM state")}
         interests=[r["name"] for r in c.execute("SELECT name FROM interests ORDER BY added_at")]
         counts={"memories":c.execute("SELECT COUNT(*) FROM memories").fetchone()[0],"goals":c.execute("SELECT COUNT(*) FROM goals WHERE status='active'").fetchone()[0],"projects":c.execute("SELECT COUNT(*) FROM projects").fetchone()[0]}
-    return {"name":"Pip","species":"Dragon","stage":state.get("stage","Hatchling"),"location":state.get("location","Meadow"),"coins":int(state.get("coins","100")),"interests":interests,**counts}
+    return {"name":"Pip","species":"Dragon","stage":state.get("stage","Hatchling"),"location":state.get("location","Meadow"),"interests":interests,**counts}
 
 @app.get("/activity")
 def activity(limit: int=30):
@@ -270,27 +254,6 @@ def add_project(item: ProjectIn):
         c.execute("INSERT INTO activity(kind,title,detail,created_at) VALUES(?,?,?,?)",("project","Project added",item.title.strip(),stamp))
     return {"id":cur.lastrowid,"title":item.title.strip(),"description":item.description,"status":"idea","created_at":stamp}
 
-@app.get("/wallet")
-def wallet():
-    with connect() as c:
-        balance=int(c.execute("SELECT value FROM state WHERE key='coins'").fetchone()[0])
-        rows=[dict(r) for r in c.execute("SELECT * FROM wallet_transactions ORDER BY id DESC LIMIT 50")]
-    return {"balance":balance,"transactions":rows,"currency":"Pip coins","is_real_money":False}
-
-@app.post("/wallet/transactions")
-def wallet_transaction(item: TransactionIn):
-    delta=item.amount if item.direction=="earn" else -item.amount
-    stamp=now()
-    with connect() as c:
-        c.execute("BEGIN IMMEDIATE")
-        balance=int(c.execute("SELECT value FROM state WHERE key='coins'").fetchone()[0])
-        if balance+delta<0: raise HTTPException(409,"Pip does not have enough virtual coins for that transaction")
-        balance+=delta
-        c.execute("UPDATE state SET value=? WHERE key='coins'",(str(balance),))
-        cur=c.execute("INSERT INTO wallet_transactions(amount,reason,created_at) VALUES(?,?,?)",(delta,item.reason,stamp))
-        c.execute("INSERT INTO activity(kind,title,detail,created_at) VALUES(?,?,?,?)",("economy","Virtual coins "+("earned" if delta>0 else "spent"),f"{abs(delta)} coins · {item.reason}",stamp))
-    return {"id":cur.lastrowid,"balance":balance,"amount":delta,"reason":item.reason,"created_at":stamp}
-
 @app.get("/world")
 def world():
     with connect() as c:
@@ -334,35 +297,6 @@ def mind_agent_tick():
     try: return run_agent_cycle()
     except Exception as exc:
         raise HTTPException(502,f"Pip's AI cycle failed: {type(exc).__name__}: {str(exc)[:240]}")
-
-@app.get("/shop/items")
-def shop_items():
-    with connect() as c:
-        return [dict(r) for r in c.execute("SELECT id,name,description,price FROM shop_items ORDER BY id")]
-
-@app.get("/shop/orders")
-def shop_orders():
-    with connect() as c:
-        return [dict(r) for r in c.execute("SELECT * FROM shop_orders ORDER BY id DESC LIMIT 100")]
-
-@app.post("/shop/orders")
-def create_shop_order(item: ShopOrderIn):
-    stamp=now()
-    with connect() as c:
-        c.execute("BEGIN IMMEDIATE")
-        shop_item=c.execute("SELECT id,name,price FROM shop_items WHERE id=?",(item.item_id,)).fetchone()
-        if not shop_item:
-            raise HTTPException(404,"Shop item not found")
-        total=int(shop_item["price"])*item.quantity
-        balance=int(c.execute("SELECT value FROM state WHERE key='coins'").fetchone()[0])
-        if balance<total:
-            raise HTTPException(409,"Pip does not have enough virtual coins")
-        balance-=total
-        c.execute("UPDATE state SET value=? WHERE key='coins'",(str(balance),))
-        c.execute("INSERT INTO wallet_transactions(amount,reason,created_at) VALUES(?,?,?)",(-total,f"Bought {item.quantity} × {shop_item['name']}",stamp))
-        cur=c.execute("INSERT INTO shop_orders(item_id,item_name,quantity,total,created_at) VALUES(?,?,?,?,?)",(shop_item["id"],shop_item["name"],item.quantity,total,stamp))
-        c.execute("INSERT INTO activity(kind,title,detail,created_at) VALUES(?,?,?,?)",("shop","Pip placed a virtual order",f"{item.quantity} × {shop_item['name']} · {total} coins",stamp))
-    return {"id":cur.lastrowid,"item":shop_item["name"],"quantity":item.quantity,"total":total,"balance":balance,"currency":"Pip coins","is_real_money":False,"created_at":stamp}
 
 @app.get("/integrations")
 def integrations():
@@ -447,7 +381,8 @@ def pip_page(name: str):
     return HTMLResponse(path.read_text(encoding="utf-8"), headers={"Content-Security-Policy": SANDBOX, "X-Content-Type-Options": "nosniff"})
 
 class VisitIn(BaseModel):
-    text: str = Field(min_length=1, max_length=600)
+    text: str = Field(default="", max_length=600)
+    image_data: str | None = Field(default=None, max_length=700000)
 
 @app.post("/visit/{kind}")
 def visit(kind: str, item: VisitIn, request: Request):
@@ -455,7 +390,19 @@ def visit(kind: str, item: VisitIn, request: Request):
     if kind not in {"message", "gift"}:
         raise HTTPException(404, "Not found.")
     try:
-        drop(request.client.host if request.client else "?", kind, item.text)
+        image_data = item.image_data or ""
+        if image_data:
+            import base64, re
+            match = re.fullmatch(r"data:image/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)", image_data)
+            if not match:
+                raise ValueError("Only JPEG, PNG, and WebP pictures are accepted.")
+            raw = base64.b64decode(match.group(2), validate=True)
+            if len(raw) > 500_000:
+                raise ValueError("Please choose a picture smaller than 500 KB.")
+            signatures = {"jpeg": raw.startswith(b"\xff\xd8\xff"), "png": raw.startswith(b"\x89PNG\r\n\x1a\n"), "webp": raw.startswith(b"RIFF") and raw[8:12] == b"WEBP"}
+            if not signatures[match.group(1)]:
+                raise ValueError("The picture file could not be verified.")
+        drop(request.client.host if request.client else "?", kind, item.text, image_data)
     except ValueError as exc:
         raise HTTPException(429, str(exc))
     return {"status": "sent"}
@@ -476,12 +423,17 @@ def public_now():
             except (TypeError, ValueError):
                 return default / 100.0
         project = c.execute("SELECT title,description,status,created_at FROM projects ORDER BY id DESC LIMIT 1").fetchone()
+        tested = c.execute("SELECT created_at,title,detail FROM activity WHERE kind='run' ORDER BY id DESC LIMIT 1").fetchone()
+        sandbox = {"name": project["title"] if project else "No experiment published yet",
+                   "summary": project["description"] if project else "Pip's experiments stay separate from the shared town.",
+                   "lastTested": tested["created_at"] if tested else None,
+                   "lastTestName": tested["title"] if tested else None}
         position = {"x": float(state.get("pip_x", 0)), "z": float(state.get("pip_z", 2))}
         needs = {"fullness": meter("food", 80), "energy": energy / 100.0, "wonder": meter("wonder", 50), "joy": meter("joy", 50), "calm": meter("calm", 65)}
     return {"status": "ASLEEP" if asleep else "LIVE", "asleep": asleep, "doing": state.get("doing", "Exploring"),
             "thought": state.get("thought", "")[:180], "feeling": state.get("mood", "calm"), "needs": needs,
             "clock": {"day": clock["day"], "hour": clock["hour"], "minute": clock["minute"]},
-            "position": position, "project": dict(project) if project else None,
+            "position": position, "project": dict(project) if project else None, "sandbox": sandbox,
             "startedAt": state.get("action_started_at"), "durationMs": int(state.get("action_duration_ms", "300000"))}
 
 @app.get("/api/v1/feed")
