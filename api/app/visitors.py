@@ -9,7 +9,7 @@ def _table(db):
     db.execute("CREATE TABLE IF NOT EXISTS visits (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, text TEXT, status TEXT, created_at TEXT)")
 
 def drop(who: str, kind: str, text: str):
-    text = " ".join(text.split())[:300]
+    text = " ".join(text.split())[:600]
     if not text or (kind == "gift" and text not in GIFTS):
         raise ValueError("That cannot be sent.")
     if time.time() - _last.get(who, 0) < 30:
