@@ -12,11 +12,17 @@ def _table(db):
         db.execute("ALTER TABLE visits ADD COLUMN reply TEXT NOT NULL DEFAULT ''")
     if "tag" not in columns:
         db.execute("ALTER TABLE visits ADD COLUMN tag TEXT NOT NULL DEFAULT 'an offering'")
+    if "image_data" not in columns:
+        db.execute("ALTER TABLE visits ADD COLUMN image_data TEXT NOT NULL DEFAULT ''")
 
-def drop(who: str, kind: str, text: str):
+def drop(who: str, kind: str, text: str, image_data: str = ""):
     text = " ".join(text.split())[:600]
-    if not text or (kind == "gift" and text not in GIFTS):
+    if not text and not image_data:
+        raise ValueError("Add a note or a picture before sending.")
+    if kind == "gift" and text not in GIFTS:
         raise ValueError("That cannot be sent.")
+    if image_data and (len(image_data) > 700_000 or not image_data.startswith(("data:image/jpeg;base64,", "data:image/png;base64,", "data:image/webp;base64,"))):
+        raise ValueError("That picture is too large or is not a supported image.")
     if time.time() - _last.get(who, 0) < 30:
         raise ValueError("Please wait a little before sending again.")
     with connect() as db:
@@ -29,7 +35,7 @@ def drop(who: str, kind: str, text: str):
 def waiting() -> dict:
     with connect() as db:
         _table(db)
-        mail = db.execute("SELECT id,text FROM visits WHERE kind='message' AND status='new' ORDER BY id LIMIT 3").fetchall()
+        mail = db.execute("SELECT id,text,image_data FROM visits WHERE kind='message' AND status='new' ORDER BY id LIMIT 3").fetchall()
         gifts = db.execute("SELECT id,text FROM visits WHERE kind='gift' AND status='new' ORDER BY id LIMIT 3").fetchall()
     return {"messages": [dict(r) for r in mail], "gifts": [dict(r) for r in gifts]}
 
@@ -53,7 +59,7 @@ def mark_read(ids: list[int], reviews: list[dict] | None = None):
 def kept_notes(limit: int = 30) -> list[dict]:
     with connect() as db:
         _table(db)
-        rows = db.execute("SELECT id,text,reply,tag,created_at FROM visits WHERE kind='message' AND status='kept' ORDER BY id DESC LIMIT ?", (max(1, min(limit, 50)),)).fetchall()
+        rows = db.execute("SELECT id,text,image_data,reply,tag,created_at FROM visits WHERE kind='message' AND status='kept' ORDER BY id DESC LIMIT ?", (max(1, min(limit, 50)),)).fetchall()
     return [dict(row) for row in rows]
 
 def judge(db, gift_id, keep: bool) -> str:
