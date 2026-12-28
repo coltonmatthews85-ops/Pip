@@ -123,7 +123,7 @@ def authenticated(request: Request) -> bool:
 @app.middleware("http")
 async def require_dashboard_session(request: Request, call_next):
     public_paths = {"/health", "/auth/status", "/auth/login"}
-    public_api_paths = {"/api/v1/now", "/api/v1/feed", "/api/v1/mind", "/api/v1/memories", "/api/v1/who", "/api/v1/notes", "/api/v1/visitor/actions"}
+    public_api_paths = {"/api/v1/now", "/api/v1/feed", "/api/v1/mind", "/api/v1/memories", "/api/v1/who", "/api/v1/notes", "/api/v1/visitor/actions", "/api/v1/visitor/notes"}
     if request.method == "OPTIONS" or request.url.path in public_paths or request.url.path.startswith("/docs") or request.url.path in {"/openapi.json", "/redoc"}:
         return await call_next(request)
     watching = os.getenv("PIP_PUBLIC_VIEW") == "true" and request.method == "GET" and (request.url.path == "/world" or request.url.path in public_api_paths)
@@ -423,7 +423,7 @@ def visit_action(item: VisitActionIn, request: Request, response: Response):
         raise HTTPException(429, str(exc))
 
 @app.post("/visit/{kind}")
-def visit(kind: str, item: VisitIn, request: Request):
+def visit(kind: str, item: VisitIn, request: Request, response: Response):
     from app.visitors import drop
     if kind not in {"message", "gift"}:
         raise HTTPException(404, "Not found.")
@@ -442,10 +442,11 @@ def visit(kind: str, item: VisitIn, request: Request):
             signatures = {"jpeg": raw.startswith(b"\xff\xd8\xff"), "png": raw.startswith(b"\x89PNG\r\n\x1a\n"), "webp": raw.startswith(b"RIFF") and raw[8:12] == b"WEBP"}
             if not signatures[match.group(1)]:
                 raise ValueError("The picture file could not be verified.")
-        drop(request.client.host if request.client else "?", kind, item.text, image_data)
+        visitor_id = visitor_identity(request, response)
+        result = drop(visitor_id, kind, item.text, image_data, visitor_id)
     except ValueError as exc:
         raise HTTPException(429, str(exc))
-    return {"status": "sent"}
+    return {"status": "sent", **result}
 
 # Public, read-only visitor endpoints. Sensitive owner records are not exposed.
 @app.get("/api/v1/now")
@@ -495,6 +496,12 @@ def public_visitor_actions(request: Request, response: Response, limit: int = 30
     from app.visitors import visitor_actions
     visitor_id = visitor_identity(request, response)
     return visitor_actions(visitor_id, limit)
+
+@app.get("/api/v1/visitor/notes")
+def public_visitor_notes(request: Request, response: Response, limit: int = 30):
+    from app.visitors import visitor_notes
+    visitor_id = visitor_identity(request, response)
+    return visitor_notes(visitor_id, limit)
 
 @app.get("/api/v1/mind")
 def public_mind():
