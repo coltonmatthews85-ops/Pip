@@ -413,6 +413,15 @@ class VisitActionIn(BaseModel):
     spot_id: str = Field(min_length=1, max_length=40)
     action: str = Field(min_length=1, max_length=120)
 
+@app.post("/visit/action")
+def visit_action(item: VisitActionIn, request: Request, response: Response):
+    from app.visitors import drop_action
+    visitor_id = visitor_identity(request, response)
+    try:
+        return drop_action(visitor_id, item.spot_id, item.action)
+    except ValueError as exc:
+        raise HTTPException(429, str(exc))
+
 @app.post("/visit/{kind}")
 def visit(kind: str, item: VisitIn, request: Request):
     from app.visitors import drop
@@ -437,15 +446,6 @@ def visit(kind: str, item: VisitIn, request: Request):
     except ValueError as exc:
         raise HTTPException(429, str(exc))
     return {"status": "sent"}
-
-@app.post("/visit/action")
-def visit_action(item: VisitActionIn, request: Request, response: Response):
-    from app.visitors import drop_action
-    visitor_id = visitor_identity(request, response)
-    try:
-        return drop_action(visitor_id, item.spot_id, item.action)
-    except ValueError as exc:
-        raise HTTPException(429, str(exc))
 
 # Public, read-only visitor endpoints. Sensitive owner records are not exposed.
 @app.get("/api/v1/now")
