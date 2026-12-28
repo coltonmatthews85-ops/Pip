@@ -7,6 +7,11 @@ _last: dict[str, float] = {}
 
 def _table(db):
     db.execute("CREATE TABLE IF NOT EXISTS visits (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, text TEXT, status TEXT, created_at TEXT)")
+    columns = {r["name"] for r in db.execute("PRAGMA table_info(visits)")}
+    if "reply" not in columns:
+        db.execute("ALTER TABLE visits ADD COLUMN reply TEXT NOT NULL DEFAULT ''")
+    if "tag" not in columns:
+        db.execute("ALTER TABLE visits ADD COLUMN tag TEXT NOT NULL DEFAULT 'an offering'")
 
 def drop(who: str, kind: str, text: str):
     text = " ".join(text.split())[:600]
@@ -28,12 +33,28 @@ def waiting() -> dict:
         gifts = db.execute("SELECT id,text FROM visits WHERE kind='gift' AND status='new' ORDER BY id LIMIT 3").fetchall()
     return {"messages": [dict(r) for r in mail], "gifts": [dict(r) for r in gifts]}
 
-def mark_read(ids: list[int]):
+def mark_read(ids: list[int], reviews: list[dict] | None = None):
+    decisions = {int(x.get("id")): x for x in (reviews or []) if isinstance(x, dict) and str(x.get("id", "")).isdigit()}
     with connect() as db:
         _table(db)
         for i in ids:
-            db.execute("UPDATE visits SET status='read' WHERE id=? AND kind='message'", (i,))
+            review = decisions.get(int(i))
+            if review is not None and isinstance(review.get("keep"), bool):
+                keep = review["keep"]
+                reply = " ".join(str(review.get("reply") or "").split())[:240] if keep else ""
+                status = "kept" if keep else "declined"
+                db.execute("UPDATE visits SET status=?,reply=?,tag='an offering from a visitor' WHERE id=? AND kind='message'", (status, reply, i))
+                if keep:
+                    db.execute("INSERT INTO activity(kind,title,detail,created_at) VALUES(?,?,?,?)", ("visitor_note", "Pip kept a visitor note", "An offering was added to Pip's public kept-notes page.", stamp()))
+            else:
+                db.execute("UPDATE visits SET status='read' WHERE id=? AND kind='message'", (i,))
             db.execute("INSERT OR REPLACE INTO state(key,value) VALUES('care','100')")
+
+def kept_notes(limit: int = 30) -> list[dict]:
+    with connect() as db:
+        _table(db)
+        rows = db.execute("SELECT id,text,reply,tag,created_at FROM visits WHERE kind='message' AND status='kept' ORDER BY id DESC LIMIT ?", (max(1, min(limit, 50)),)).fetchall()
+    return [dict(row) for row in rows]
 
 def judge(db, gift_id, keep: bool) -> str:
     _table(db)
