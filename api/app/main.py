@@ -103,9 +103,10 @@ def authenticated(request: Request) -> bool:
 @app.middleware("http")
 async def require_dashboard_session(request: Request, call_next):
     public_paths = {"/health", "/auth/status", "/auth/login"}
+    public_api_paths = {"/api/v1/now", "/api/v1/feed", "/api/v1/mind", "/api/v1/memories", "/api/v1/who"}
     if request.method == "OPTIONS" or request.url.path in public_paths or request.url.path.startswith("/docs") or request.url.path in {"/openapi.json", "/redoc"}:
         return await call_next(request)
-    watching = os.getenv("PIP_PUBLIC_VIEW") == "true" and request.method == "GET" and request.url.path == "/world"
+    watching = os.getenv("PIP_PUBLIC_VIEW") == "true" and request.method == "GET" and (request.url.path == "/world" or request.url.path in public_api_paths)
     visiting = os.getenv("PIP_PUBLIC_VIEW") == "true" and request.method == "POST" and request.url.path in {"/visit/message", "/visit/gift"}
     if not visiting and not watching and not authenticated(request):
         return Response('{"detail":"Sign in to Pip first."}', status_code=401, media_type="application/json")
@@ -455,3 +456,56 @@ def visit(kind: str, item: VisitIn, request: Request):
     except ValueError as exc:
         raise HTTPException(429, str(exc))
     return {"status": "sent"}
+
+# Public, read-only visitor endpoints. Sensitive owner records are not exposed.
+@app.get("/api/v1/now")
+def public_now():
+    from app.clock import pip_time, rested
+    from app.feelings import sleepy
+    with connect() as c:
+        state = {r["key"]: r["value"] for r in c.execute("SELECT key,value FROM state")}
+        clock = pip_time(c)
+        asleep = sleepy(c)
+        energy = rested(c)
+        def meter(key, default):
+            try:
+                return max(0.0, min(1.0, float(state.get(key, default)) / 100.0))
+            except (TypeError, ValueError):
+                return default / 100.0
+        project = c.execute("SELECT title,description,status,created_at FROM projects ORDER BY id DESC LIMIT 1").fetchone()
+        position = {"x": float(state.get("pip_x", 0)), "z": float(state.get("pip_z", 2))}
+        needs = {"fullness": meter("food", 80), "energy": energy / 100.0, "wonder": meter("wonder", 50), "joy": meter("joy", 50), "calm": meter("calm", 65)}
+    return {"status": "ASLEEP" if asleep else "LIVE", "asleep": asleep, "doing": state.get("doing", "Exploring"),
+            "thought": state.get("thought", "")[:180], "feeling": state.get("mood", "calm"), "needs": needs,
+            "clock": {"day": clock["day"], "hour": clock["hour"], "minute": int((time.time() * 4.7 / 60) % 60)},
+            "position": position, "project": dict(project) if project else None}
+
+@app.get("/api/v1/feed")
+def public_feed(limit: int = 20):
+    with connect() as c:
+        rows = c.execute("SELECT kind,title,detail,created_at FROM activity ORDER BY id DESC LIMIT ?", (max(1, min(limit, 50)),)).fetchall()
+    hidden = {"email", "auth", "approval", "visitor_private"}
+    return [{"kind": r["kind"], "did": r["title"], "noticed": r["detail"], "felt": "", "mind": "", "why": "", "ok": True, "created_at": r["created_at"]}
+            for r in rows if r["kind"] not in hidden]
+
+@app.get("/api/v1/mind")
+def public_mind():
+    with connect() as c:
+        state = {r["key"]: r["value"] for r in c.execute("SELECT key,value FROM state WHERE key IN ('thought','doing')")}
+        goals = [r["title"] for r in c.execute("SELECT title FROM goals WHERE status='active' ORDER BY id DESC LIMIT 5")]
+    return {"thoughts": [state["thought"]] if state.get("thought") else [], "questions": [], "promises": goals,
+            "beliefs": [], "doing": state.get("doing", "Exploring")}
+
+@app.get("/api/v1/memories")
+def public_memories(limit: int = 20):
+    with connect() as c:
+        rows = c.execute("SELECT note,created_at FROM memories WHERE source='public' ORDER BY id DESC LIMIT ?", (max(1, min(limit, 50)),)).fetchall()
+    return [{"note": r["note"], "created_at": r["created_at"]} for r in rows]
+
+@app.get("/api/v1/who")
+def public_who():
+    with connect() as c:
+        state = {r["key"]: r["value"] for r in c.execute("SELECT key,value FROM state WHERE key IN ('stage','location','self')")}
+        interests = [r["name"] for r in c.execute("SELECT name FROM interests ORDER BY added_at LIMIT 20")]
+    return {"name": "Pip", "species": "Dragon", "stage": state.get("stage", "Hatchling"),
+            "home": state.get("location", "Town"), "about": state.get("self", ""), "interests": interests, "habits": []}
