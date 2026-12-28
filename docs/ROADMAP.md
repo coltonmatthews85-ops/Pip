@@ -28,3 +28,9 @@
 
 ## Explicitly gated
 - [ ] Real-world revenue, payments, purchases, payouts and legal/tax setup: not part of autonomous permissions; requires adult account-holder supervision and provider compliance.
+
+## Visitor-facing v1 interface checkpoint
+
+The first-release visitor interface now includes the More drawer (What this is, His days, His brain, His memories, How Pip works, His websites, click sounds, bug report, privacy and terms), a text-only Talk to Pip offering queue with a keep/decline review field for Pip, a public kept-notes feed, live activity/thought toasts, action timing for the progress meter, and a proximity card for Pip's carried bag. Kept visitor gifts are added to the public inventory.
+
+Still outstanding before calling this complete: picture attachments and image moderation, a full cozy cabin/roost interior (the diner remains the only walkable interior), visitor identity and a server-backed Yours history, a visitor action queue for location interactions, and verified production deployment. The Shop remains excluded from the v1 navigation.
