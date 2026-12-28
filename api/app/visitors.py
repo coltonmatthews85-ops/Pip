@@ -14,6 +14,7 @@ def _table(db):
         db.execute("ALTER TABLE visits ADD COLUMN tag TEXT NOT NULL DEFAULT 'an offering'")
     if "image_data" not in columns:
         db.execute("ALTER TABLE visits ADD COLUMN image_data TEXT NOT NULL DEFAULT ''")
+    db.execute("CREATE TABLE IF NOT EXISTS visitor_actions (id INTEGER PRIMARY KEY AUTOINCREMENT, visitor_id TEXT NOT NULL, spot_id TEXT NOT NULL, action TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'new', reply TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)")
 
 def drop(who: str, kind: str, text: str, image_data: str = ""):
     text = " ".join(text.split())[:600]
@@ -37,9 +38,10 @@ def waiting() -> dict:
         _table(db)
         mail = db.execute("SELECT id,text,image_data FROM visits WHERE kind='message' AND status='new' ORDER BY id LIMIT 3").fetchall()
         gifts = db.execute("SELECT id,text FROM visits WHERE kind='gift' AND status='new' ORDER BY id LIMIT 3").fetchall()
-    return {"messages": [dict(r) for r in mail], "gifts": [dict(r) for r in gifts]}
+        actions = db.execute("SELECT id,spot_id,action,created_at FROM visitor_actions WHERE status='new' ORDER BY id LIMIT 5").fetchall()
+    return {"messages": [dict(r) for r in mail], "gifts": [dict(r) for r in gifts], "actions": [dict(r) for r in actions]}
 
-def mark_read(ids: list[int], reviews: list[dict] | None = None):
+def mark_read(ids: list[int], reviews: list[dict] | None = None, action_reviews: list[dict] | None = None):
     decisions = {int(x.get("id")): x for x in (reviews or []) if isinstance(x, dict) and str(x.get("id", "")).isdigit()}
     with connect() as db:
         _table(db)
@@ -55,6 +57,37 @@ def mark_read(ids: list[int], reviews: list[dict] | None = None):
             else:
                 db.execute("UPDATE visits SET status='read' WHERE id=? AND kind='message'", (i,))
             db.execute("INSERT OR REPLACE INTO state(key,value) VALUES('care','100')")
+        action_decisions = {int(x.get("id")): x for x in (action_reviews or []) if isinstance(x, dict) and str(x.get("id", "")).isdigit()}
+        for action_id, review in action_decisions.items():
+            if not isinstance(review.get("keep"), bool):
+                continue
+            status = "kept" if review["keep"] else "declined"
+            reply = " ".join(str(review.get("reply") or "").split())[:240] if review["keep"] else ""
+            row = db.execute("SELECT action FROM visitor_actions WHERE id=? AND status='new'", (action_id,)).fetchone()
+            if row:
+                db.execute("UPDATE visitor_actions SET status=?,reply=? WHERE id=?", (status, reply, action_id))
+                if status == "kept":
+                    db.execute("INSERT INTO activity(kind,title,detail,created_at) VALUES(?,?,?,?)", ("visitor_action", "Pip kept a visitor idea", row["action"], stamp()))
+
+def drop_action(visitor_id: str, spot_id: str, action: str) -> dict:
+    allowed = {"Leave a tiny surprise", "Give Pip something fun to find", "Set up a bit of mischief"}
+    if spot_id != "diner-till" or action not in allowed:
+        raise ValueError("That visitor action is not available here.")
+    with connect() as db:
+        _table(db)
+        today = stamp()[:10]
+        used = db.execute("SELECT COUNT(*) FROM visitor_actions WHERE visitor_id=? AND created_at LIKE ?", (visitor_id, today + "%")).fetchone()[0]
+        if used >= 3:
+            raise ValueError("You've used today's three diner ideas. Come back tomorrow.")
+        created_at = stamp()
+        cur = db.execute("INSERT INTO visitor_actions(visitor_id,spot_id,action,status,created_at) VALUES(?,?,?,'new',?)", (visitor_id, spot_id, action, created_at))
+        return {"id": cur.lastrowid, "spot_id": spot_id, "action": action, "status": "new", "created_at": created_at}
+
+def visitor_actions(visitor_id: str, limit: int = 30) -> list[dict]:
+    with connect() as db:
+        _table(db)
+        rows = db.execute("SELECT id,spot_id,action,status,reply,created_at FROM visitor_actions WHERE visitor_id=? ORDER BY id DESC LIMIT ?", (visitor_id, max(1, min(limit, 50)))).fetchall()
+    return [dict(row) for row in rows]
 
 def kept_notes(limit: int = 30) -> list[dict]:
     with connect() as db:
