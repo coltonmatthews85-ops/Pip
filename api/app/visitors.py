@@ -14,9 +14,11 @@ def _table(db):
         db.execute("ALTER TABLE visits ADD COLUMN tag TEXT NOT NULL DEFAULT 'an offering'")
     if "image_data" not in columns:
         db.execute("ALTER TABLE visits ADD COLUMN image_data TEXT NOT NULL DEFAULT ''")
+    if "visitor_id" not in columns:
+        db.execute("ALTER TABLE visits ADD COLUMN visitor_id TEXT NOT NULL DEFAULT ''")
     db.execute("CREATE TABLE IF NOT EXISTS visitor_actions (id INTEGER PRIMARY KEY AUTOINCREMENT, visitor_id TEXT NOT NULL, spot_id TEXT NOT NULL, action TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'new', reply TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)")
 
-def drop(who: str, kind: str, text: str, image_data: str = ""):
+def drop(who: str, kind: str, text: str, image_data: str = "", visitor_id: str = ""):
     text = " ".join(text.split())[:600]
     if not text and not image_data:
         raise ValueError("Add a note or a picture before sending.")
@@ -30,8 +32,10 @@ def drop(who: str, kind: str, text: str, image_data: str = ""):
         _table(db)
         if db.execute("SELECT COUNT(*) FROM visits WHERE status='new'").fetchone()[0] >= 50:
             raise ValueError("Pip's mailbox is full.")
-        db.execute("INSERT INTO visits(kind,text,image_data,status,created_at) VALUES(?,?,?,'new',?)", (kind, text, image_data, stamp()))
+        created_at = stamp()
+        cur = db.execute("INSERT INTO visits(kind,text,image_data,visitor_id,status,created_at) VALUES(?,?,?,?, 'new',?)", (kind, text, image_data, visitor_id, created_at))
     _last[who] = time.time()
+    return {"id": cur.lastrowid, "status": "new", "created_at": created_at}
 
 def waiting() -> dict:
     with connect() as db:
@@ -87,6 +91,12 @@ def visitor_actions(visitor_id: str, limit: int = 30) -> list[dict]:
     with connect() as db:
         _table(db)
         rows = db.execute("SELECT id,spot_id,action,status,reply,created_at FROM visitor_actions WHERE visitor_id=? ORDER BY id DESC LIMIT ?", (visitor_id, max(1, min(limit, 50)))).fetchall()
+    return [dict(row) for row in rows]
+
+def visitor_notes(visitor_id: str, limit: int = 30) -> list[dict]:
+    with connect() as db:
+        _table(db)
+        rows = db.execute("SELECT id,kind,text,image_data,status,reply,tag,created_at FROM visits WHERE visitor_id=? AND kind='message' ORDER BY id DESC LIMIT ?", (visitor_id, max(1, min(limit, 50)))).fetchall()
     return [dict(row) for row in rows]
 
 def kept_notes(limit: int = 30) -> list[dict]:
