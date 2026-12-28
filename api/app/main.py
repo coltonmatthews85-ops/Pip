@@ -444,7 +444,7 @@ def pip_page(name: str):
     return HTMLResponse(path.read_text(encoding="utf-8"), headers={"Content-Security-Policy": SANDBOX, "X-Content-Type-Options": "nosniff"})
 
 class VisitIn(BaseModel):
-    text: str = Field(min_length=1, max_length=300)
+    text: str = Field(min_length=1, max_length=600)
 
 @app.post("/visit/{kind}")
 def visit(kind: str, item: VisitIn, request: Request):
