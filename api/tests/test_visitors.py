@@ -32,3 +32,33 @@ def test_picture_offerings_are_persisted(monkeypatch):
         row = db.execute("SELECT image_data FROM visits WHERE text=? ORDER BY id DESC LIMIT 1", ("picture persistence test",)).fetchone()
     assert row is not None
     assert row["image_data"] == image_data
+
+
+def test_diner_ideas_use_anonymous_session_and_wait_for_pips_review(monkeypatch):
+    from app.visitors import mark_read
+
+    init_db()
+    monkeypatch.setattr(main, "ADMIN_PASSWORD", "a-long-test-password")
+    monkeypatch.setenv("PIP_PUBLIC_VIEW", "true")
+    client = TestClient(app)
+    actions = [
+        "Leave a tiny surprise",
+        "Give Pip something fun to find",
+        "Set up a bit of mischief",
+    ]
+    responses = [
+        client.post("/visit/action", json={"spot_id": "diner-till", "action": action})
+        for action in actions
+    ]
+    assert all(response.status_code == 200 for response in responses)
+    assert client.post("/visit/action", json={"spot_id": "diner-till", "action": actions[0]}).status_code == 429
+
+    history = client.get("/api/v1/visitor/actions")
+    assert history.status_code == 200
+    assert len(history.json()) == 3
+    first = history.json()[0]
+    assert first["status"] == "new"
+
+    mark_read([], [], [{"id": first["id"], "keep": True, "reply": "I might try that idea."}])
+    updated = client.get("/api/v1/visitor/actions")
+    assert next(item for item in updated.json() if item["id"] == first["id"])["status"] == "kept"
