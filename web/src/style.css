@@ -10,3 +10,35 @@
 .login-wrap{height:100dvh;display:grid;place-items:center;background:var(--paper);padding:20px}.login-card{width:min(390px,100%);padding:30px;border:2px solid var(--ink);border-radius:24px;background:#fff9ee;display:grid;gap:14px;box-shadow:5px 6px 0 #2a233833}.login-card h1{font:700 27px 'Playfair Display';margin:0}.login-card p{font-size:13px;color:var(--muted)}.login-card input{padding:13px;border:1px solid var(--line);border-radius:12px;background:white;font:14px 'DM Sans'}.login-mark{font-size:40px;color:#c28b48}.error{color:#a34f4f;font-size:12px}
 @keyframes slideup{from{transform:translateY(30px);opacity:.6}to{transform:translateY(0);opacity:1}}@keyframes slidein{from{transform:translateX(-20px);opacity:.6}to{transform:translateX(0);opacity:1}}
 @media(max-width:800px){.hud{padding:10px}.needs-card{top:65px;width:calc(100% - 20px);left:10px;transform:none}.needs-grid{gap:0}.need{padding:0 3px;grid-template-columns:8px 1fr}.need b{font-size:8px}.need small{display:none}.meter{grid-column:1/3}.time-pill{display:none}.minimap{width:118px;height:118px;left:10px;bottom:10px;transform:scale(.9);transform-origin:bottom left}.map-label{bottom:30px}.map-legend{font-size:7px;bottom:8px}.map-you{top:55%}.bottom-center{bottom:14px;left:auto;right:10px;transform:none}.activity-pill{display:none}.drawer-backdrop{padding:6px}.drawer{height:72vh;min-height:320px;padding:10px 14px 18px}.drawer-columns{grid-template-columns:1fr}.diary-drawer{height:calc(100% - 12px)}.status-pill{padding:0 10px;font-size:11px}.hud-top-left{gap:5px}.menu-rail{width:145px}.rail-item{width:138px}.world-help{bottom:80px;font-size:8px}.drawer-head h2{font-size:22px}}
+
+
+/* Routed panel behaviour and inner scrolling */
+.drawer{overflow:hidden;display:flex;flex-direction:column}
+.drawer-scroll{min-height:0;flex:1;overflow-y:auto;overscroll-behavior:contain;padding-bottom:10px}
+.drawer-tabs{flex-shrink:0}
+.diary-drawer{display:flex;flex-direction:column}
+.diary-content{min-height:0;flex:1;height:auto;overflow-y:auto}
+.filter-row,.shop-toolbar{display:flex;align-items:center;gap:8px;padding:8px 0 12px;font-size:12px;color:var(--muted)}
+.filter-row button,.vote-option{min-height:32px;padding:6px 12px;border:1px solid var(--line);background:transparent;box-shadow:none;font-size:11px}
+.filter-row button.active,.vote-option.active{background:var(--amber);border-color:var(--ink)}
+.local-form{display:grid;gap:10px;margin-top:12px}
+.local-form input,.local-form textarea,.local-form select,.shop-toolbar select{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:#fffdf8;color:var(--ink);font:13px 'DM Sans'}
+.local-form textarea{min-height:95px;resize:vertical}
+.local-form label{display:grid;gap:7px;font-size:12px;font-weight:700}
+.local-form button{justify-self:start}
+.setting-toggle{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 0;border-bottom:1px dashed var(--line);font-size:12px}
+.switch{width:48px;min-width:48px;height:27px;min-height:27px;padding:3px;border:1px solid var(--line);background:#ded3c4;box-shadow:none;justify-content:flex-start}
+.switch i{width:19px;height:19px;border-radius:50%;background:white;box-shadow:0 1px 3px #0003}
+.switch.on{background:#91a77c;justify-content:flex-end}
+.shop-toolbar{justify-content:space-between}
+.shop-toolbar label{display:flex;align-items:center;gap:8px}
+.shop-toolbar select{width:auto;min-width:130px}
+.shop-carousel{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:12px;max-width:720px;margin:10px auto}
+.shop-item{max-width:520px;width:100%;justify-self:center;padding:18px;border:1.5px solid var(--ink);border-radius:22px;background:#fff9ee;text-align:center;box-shadow:4px 5px 0 #2a233822}
+.shop-item .art-placeholder{height:210px;margin-bottom:14px;font-size:90px}
+.shop-item h3{font:700 22px 'Playfair Display';margin:8px 0}
+.shop-item p{font-size:13px;line-height:1.6;color:var(--muted)}
+.check-list{font-size:13px;line-height:1.8;color:var(--muted);padding-left:19px}
+.vote-option{margin:5px}
+.rail-item.selected{background:var(--amber)}
+@media(max-width:800px){.drawer-scroll{padding-bottom:16px}.shop-item .art-placeholder{height:145px}.shop-carousel{gap:5px}.shop-toolbar label{align-items:flex-start;flex-direction:column}}
