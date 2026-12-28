@@ -94,11 +94,15 @@ def _apply(action: dict[str, Any]) -> dict[str, Any]:
     result = _do(action)
     thought = str(action.get("thought") or "").strip()[:100]
     kind = result["type"]
+    action_duration = {"rest":300000,"sleep":1800000,"journal":300000,"read":300000,"build":600000,"make":600000}.get(kind,300000)
+    action_started = stamp()
     with connect() as db:
         me = str(action.get("self") or "").strip()[:600]
         if me:
             db.execute("INSERT OR REPLACE INTO state(key,value) VALUES('self',?)", (me,))
         doing = DOING.get(kind, "")
+        db.execute("INSERT OR REPLACE INTO state(key,value) VALUES(?,?)", ("action_started_at", action_started))
+        db.execute("INSERT OR REPLACE INTO state(key,value) VALUES(?,?)", ("action_duration_ms", str(action_duration)))
         db.execute("INSERT OR REPLACE INTO state(key,value) VALUES('doing',?)", (doing,))
         db.execute("INSERT OR REPLACE INTO state(key,value) VALUES('thought',?)", (thought,))
         # The body goes where the mind is: the spot Pip chose for this.
