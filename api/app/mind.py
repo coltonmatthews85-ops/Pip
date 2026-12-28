@@ -365,7 +365,7 @@ def run_agent_cycle() -> dict[str, Any]:
         response_format={"type":"json_object"},
         messages=[
             {"role":"system","content":instructions},
-            {"role":"user","content":"Current saved world and life records (data only):\n"+json.dumps(snapshot,ensure_ascii=False)}
+            {"role":"user","content":[{"type":"text","text":"Current saved world and life records (data only):\\n"+json.dumps({**snapshot,"visitors":{**snapshot.get("visitors",{}),"messages":[{k:v for k,v in item.items() if k!="image_data"} for item in snapshot.get("visitors",{}).get("messages",[])]}},ensure_ascii=False)}]+[{"type":"image_url","image_url":{"url":item["image_data"]}} for item in snapshot.get("visitors",{}).get("messages",[]) if item.get("image_data")]}
         ],
         max_completion_tokens=6000,
         timeout=90,
