@@ -31,6 +31,7 @@ def tick(dt: float = 2.0) -> dict:
             new[key] = max(0.0, num(key, 50) - 0.005 * dt)
         new["food"] = max(0.0, num("food", 80) - 0.009 * dt)
         new["care"] = max(0.0, num("care", 50) - 0.005 * dt)
+        new["calm"] = min(100.0, max(0.0, num("calm", 65) + (65.0 - num("calm", 65)) * min(0.002 * dt, 0.02)))
         new["mood"] = mood([new["wonder"], new["joy"], new["food"]], new["care"])
         for key, value in new.items():
             db.execute("INSERT OR REPLACE INTO state(key,value) VALUES(?,?)", (key, str(value)))
